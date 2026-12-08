@@ -5,7 +5,7 @@
  * permanent Worker URL here (e.g. 'https://hacera-playground-rooms.<subdomain>.workers.dev'),
  * or set it at runtime in the UI / via `?server=https://...` query parameter.
  */
-export const DEFAULT_WORKER_URL = '';
+export const DEFAULT_WORKER_URL = 'https://hacera-playground-rooms.aamilham13.workers.dev';
 
 const WORKER_URL_KEY = 'hacera_worker_url';
 const PLAYER_ID_KEY = 'hacera_player_id';
