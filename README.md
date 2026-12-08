@@ -6,7 +6,7 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
 
 - **Perang Titik** (`games/perang-titik/`)
   - Papan catur **7×7** (baris `A–G`, kolom `1–7`) untuk **2–4 pemain**.
-  - **2 Pemain** mulai dari pojok diagonal (`A1` & `G7`); **3–4 Pemain** searah jarum jam (`A1 → A7 → G7 → G1`).
+  - **2–4 Pemain** mulai dari pojok searah jarum jam (`A1 → A7 → G7 → G1`), jadi 2 pemain dimulai berdekatan di `A1 & A7`.
   - Klik kotak milikmu untuk menambah `+1` titik; saat mencapai **4 titik**, kotak meledak dan menyebar 1 titik ke atas, bawah, kiri, dan kanan.
   - Titik lawan yang terkena ledakan langsung **dimakan (diambil alih)** (+1 titik) dan dapat memicu reaksi berantai.
   - Mendukung **Mode Lokal (Manusia / Bot AI)** dan **Mode Online (Room WebSocket)**.

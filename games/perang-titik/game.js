@@ -36,7 +36,6 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const el = {
   modeBadge: document.getElementById('modeBadge'),
   rulesBtn: document.getElementById('rulesBtn'),
-  setupBtn: document.getElementById('setupBtn'),
   soundToggle: document.getElementById('soundToggle'),
 
   setupSection: document.getElementById('setupSection'),
@@ -78,7 +77,6 @@ const el = {
   turnStatusText: document.getElementById('turnStatusText'),
   moveLogText: document.getElementById('moveLogText'),
   restartMatchBtn: document.getElementById('restartMatchBtn'),
-  backToLobbyBtn: document.getElementById('backToLobbyBtn'),
 
   colLabels: document.getElementById('colLabels'),
   rowLabels: document.getElementById('rowLabels'),
@@ -153,7 +151,7 @@ function switchTab(tab) {
 function renderLocalConfig() {
   el.cornerHint.textContent =
     app.localCount === 2
-      ? '2 Pemain dimulai dari pojok berseberangan A1 & G7.'
+      ? '2 Pemain dimulai dari pojok berdekatan A1 & A7.'
       : `${app.localCount} Pemain dimulai searah jarum jam (${['A1', 'A7', 'G7', 'G1'].slice(0, app.localCount).join(' → ')}).`;
 
   el.countBtns.forEach((btn) => {
@@ -844,8 +842,6 @@ function bindEvents() {
     }
   };
 
-  el.setupBtn.addEventListener('click', openSetup);
-  el.backToLobbyBtn.addEventListener('click', openSetup);
   el.winnerSetupBtn.addEventListener('click', openSetup);
 
   el.rulesBtn.addEventListener('click', () => {

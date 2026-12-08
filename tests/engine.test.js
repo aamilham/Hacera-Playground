@@ -10,17 +10,17 @@ import {
   formatCoord
 } from '../games/perang-titik/engine.js';
 
-test('2 players start at diagonally opposite corners A1 and G7', () => {
+test('2 players start at adjacent clockwise corners A1 and A7', () => {
   const corners = getStartingCorners(2);
-  assert.deepEqual(corners, [[0, 0], [6, 6]]);
+  assert.deepEqual(corners, [[0, 0], [0, 6]]);
   assert.equal(formatCoord(0, 0), 'A1');
-  assert.equal(formatCoord(6, 6), 'G7');
+  assert.equal(formatCoord(0, 6), 'A7');
 
   const state = createGameState([{ name: 'A' }, { name: 'B' }]);
   assert.equal(state.board[0][0].owner, 0);
   assert.equal(state.board[0][0].dots, 1);
-  assert.equal(state.board[6][6].owner, 1);
-  assert.equal(state.board[6][6].dots, 1);
+  assert.equal(state.board[0][6].owner, 1);
+  assert.equal(state.board[0][6].dots, 1);
 });
 
 test('3 and 4 players start clockwise A1, A7, G7, G1', () => {
@@ -43,9 +43,9 @@ test('4-dot threshold explodes orthogonally inside 7x7 bounds', () => {
   let state = createGameState([{ name: 'P1' }, { name: 'P2' }]);
   // Bring A1 (0,0) from 1 -> 3 dots manually via turns
   state = applyMove(state, 0, 0, 0).state; // A1 = 2
-  state = applyMove(state, 1, 6, 6).state; // G7 = 2
+  state = applyMove(state, 1, 0, 6).state; // A7 = 2
   state = applyMove(state, 0, 0, 0).state; // A1 = 3
-  state = applyMove(state, 1, 6, 6).state; // G7 = 3
+  state = applyMove(state, 1, 0, 6).state; // A7 = 3
 
   // 4th dot on A1 explodes to (0,1) and (1,0)
   const res = applyMove(state, 0, 0, 0);

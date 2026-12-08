@@ -25,17 +25,10 @@ const DIRECTIONS = [
 ];
 
 /**
- * Returns clockwise corner coordinates [row, col] for 2..4 players.
- * 2 players start diagonally opposite (A1 & G7).
- * 3-4 players fill corners clockwise: A1 -> A7 -> G7 -> G1.
+ * Returns clockwise corner coordinates [row, col] for 2..4 players:
+ * A1 -> A7 -> G7 -> G1.
  */
 export function getStartingCorners(playerCount) {
-  if (playerCount === 2) {
-    return [
-      [0, 0],
-      [BOARD_SIZE - 1, BOARD_SIZE - 1]
-    ];
-  }
   const clockwise = [
     [0, 0],
     [0, BOARD_SIZE - 1],

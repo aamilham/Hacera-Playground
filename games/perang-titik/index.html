@@ -19,7 +19,6 @@
       </div>
       <div class="header-actions">
         <button id="rulesBtn" class="btn btn-soft btn-sm" type="button">📖 Aturan</button>
-        <button id="setupBtn" class="btn btn-soft btn-sm" type="button">⚙️ Mode</button>
         <button id="soundToggle" class="btn btn-soft btn-sm" type="button">🔊 Suara Aktif</button>
       </div>
     </div>
@@ -38,7 +37,7 @@
         <div class="pane-head">
           <div>
             <h2>Pengaturan Permainan Lokal</h2>
-            <p id="cornerHint" class="muted-text">2 Pemain dimulai dari pojok diagonal A1 &amp; G7.</p>
+            <p id="cornerHint" class="muted-text">2 Pemain dimulai dari pojok berdekatan A1 &amp; A7.</p>
           </div>
           <div class="count-pills" role="group" aria-label="Jumlah pemain">
             <button class="count-btn active" data-count="2" type="button">2 Pemain</button>
@@ -149,7 +148,6 @@
           <p id="moveLogText" class="move-log">Klik kotak berwarnamu untuk menambah +1 titik.</p>
           <div class="status-actions">
             <button id="restartMatchBtn" class="btn btn-soft btn-sm" type="button">🔄 Main Ulang</button>
-            <button id="backToLobbyBtn" class="btn btn-soft btn-sm" type="button">⚙️ Ubah Setup</button>
           </div>
         </div>
       </aside>
@@ -175,7 +173,7 @@
       </div>
       <ul class="rules-list">
         <li>Papan berukuran <strong>7×7</strong> (baris <code>A–G</code>, kolom <code>1–7</code>) untuk <strong>2–4 pemain</strong>.</li>
-        <li>Mode <strong>2 Pemain</strong> dimulai dari pojok berjauhan (<code>A1</code> &amp; <code>G7</code>). Mode <strong>3–4 Pemain</strong> berurutan searah jarum jam (<code>A1 → A7 → G7 → G1</code>).</li>
+        <li>Permainan dimulai dari pojok berurutan searah jarum jam (<code>A1 → A7 → G7 → G1</code>), termasuk <strong>2 Pemain</strong> di pojok berdekatan (<code>A1 &amp; A7</code>).</li>
         <li>Pada giliranmu, klik kotak milikmu sendiri untuk menambah <strong>+1 titik</strong>.</li>
         <li>Saat sebuah kotak mencapai <strong>4 titik</strong>, kotak meledak dan menyebar <strong>1 titik</strong> ke atas, bawah, kiri, dan kanan.</li>
         <li>Jika mengenai kotak lawan, kotak tersebut langsung <strong>dimakan (diambil alih)</strong> beserta isinya (+1 titik) dan bisa memicu <strong>reaksi berantai</strong>!</li>
