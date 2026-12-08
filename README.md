@@ -1,2 +1,77 @@
-# Hacera-Playground
-My personal Playground Games made for fun
+# Hacera Playground
+
+Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di satu layar, melawan Bot AI, atau mabar online lewat Room.
+
+## Game Tersedia
+
+- **Perang Titik** (`games/perang-titik/`)
+  - Papan catur **7×7** (baris `A–G`, kolom `1–7`) untuk **2–4 pemain**.
+  - **2 Pemain** mulai dari pojok diagonal (`A1` & `G7`); **3–4 Pemain** searah jarum jam (`A1 → A7 → G7 → G1`).
+  - Klik kotak milikmu untuk menambah `+1` titik; saat mencapai **4 titik**, kotak meledak dan menyebar 1 titik ke atas, bawah, kiri, dan kanan.
+  - Titik lawan yang terkena ledakan langsung **dimakan (diambil alih)** (+1 titik) dan dapat memicu reaksi berantai.
+  - Mendukung **Mode Lokal (Manusia / Bot AI)** dan **Mode Online (Room WebSocket)**.
+
+## Struktur Proyek
+
+```text
+Hacera-Playground/
+├── index.html                  # Dashboard utama Hacera Playground
+├── shared/
+│   ├── theme.css               # Tema kartun pastel & komponen UI bersama
+│   ├── audio.js                # Efek suara Web Audio API + toggle mute
+│   ├── config.js               # Konfigurasi URL Worker & identitas pemain
+│   └── network.js              # Klien WebSocket untuk room online
+├── games/
+│   └── perang-titik/
+│       ├── index.html          # Halaman game Perang Titik
+│       ├── style.css           # Styling papan 7x7 & animasi titik
+│       ├── engine.js           # Rule engine murni & Bot AI (dipakai client, test, & server)
+│       └── game.js             # UI controller Lokal & Online
+├── worker/
+│   ├── wrangler.toml           # Konfigurasi Cloudflare Worker + Durable Object (SQLite free tier)
+│   ├── package.json
+│   └── src/
+│       ├── room-logic.js       # Logika state lobby & sinkronisasi match room
+│       └── index.js            # Worker + GameRoomDurableObject (WebSocket Hibernation)
+└── tests/
+    ├── engine.test.js          # Unit test aturan Perang Titik
+    └── room-logic.test.js      # Unit test logika room multiplayer
+```
+
+## Menjalankan Secara Lokal
+
+1. **Jalankan Unit Test**
+   ```bash
+   npm test
+   ```
+2. **Jalankan Frontend Statis** (dari root repo):
+   ```bash
+   npx serve .
+   ```
+   Lalu buka `http://localhost:3000`.
+3. **Jalankan Server Online Room (Opsional untuk tes multiplayer lokal)**:
+   ```bash
+   cd worker
+   npm install
+   npx wrangler dev
+   ```
+   Frontend di `localhost` otomatis terhubung ke `http://127.0.0.1:8787`.
+
+## Deploy Gratis ke Cloudflare (Pages + Workers Durable Objects)
+
+1. **Push repo ke GitHub** (tanpa autocommit — lakukan commit/push manual saat siap).
+2. **Deploy Backend Room (Cloudflare Worker + Durable Object)**:
+   ```bash
+   cd worker
+   npm install
+   npx wrangler login
+   npx wrangler deploy
+   ```
+   Catat URL Worker yang muncul (mis. `https://hacera-playground-rooms.<subdomain>.workers.dev`).
+   *(Menggunakan `new_sqlite_classes` & WebSocket Hibernation sehingga berjalan di Cloudflare Workers Free Plan.)*
+3. **Hubungkan URL Worker ke Frontend**:
+   - Isi `DEFAULT_WORKER_URL` di `shared/config.js` dengan URL Worker Anda, **atau** tempel langsung lewat menu **⚙️ Alamat Server Cloudflare Worker** di halaman game.
+4. **Deploy Frontend ke Cloudflare Pages**:
+   - Buka Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+   - Pilih repo GitHub ini, biarkan **Build command** kosong, dan **Build output directory** = `/` (root).
+   - Klik **Save and Deploy**.

@@ -1,1 +1,247 @@
-/* Shared theme tokens & soft-pastel cartoon styles for Hacera Playground */
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap');
+
+:root {
+  --bg-cream: #FFF9F0;
+  --bg-soft: #FFFDF8;
+  --bg-card: #FFFFFF;
+  --bg-tint: #FFF1DC;
+  --text-main: #3D312A;
+  --text-muted: #7C6B61;
+  --border-soft: #EEDEC8;
+  --border-strong: #DFC8AB;
+
+  --accent-coral: #FF7A70;
+  --accent-coral-dark: #DF564C;
+  --accent-sky: #5AA9FF;
+  --accent-sky-dark: #3482DC;
+  --accent-mint: #46C97D;
+  --accent-mint-dark: #28A35C;
+  --accent-butter: #FFC847;
+  --accent-butter-dark: #D99C18;
+  --accent-lavender: #A78BFA;
+
+  --radius-lg: 24px;
+  --radius-md: 16px;
+  --radius-sm: 12px;
+  --shadow-card: 0 8px 0 rgba(215, 193, 165, 0.35), 0 14px 28px rgba(90, 62, 40, 0.06);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-cream);
+  background-image: radial-gradient(rgba(223, 200, 171, 0.45) 1.5px, transparent 1.5px);
+  background-size: 24px 24px;
+  color: var(--text-main);
+  font-family: 'Nunito', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: 'Fredoka', system-ui, sans-serif;
+  letter-spacing: 0.01em;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.container {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* Header */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(255, 249, 240, 0.88);
+  backdrop-filter: blur(10px);
+  border-bottom: 2px solid var(--border-soft);
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 68px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+
+.brand-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--accent-coral), var(--accent-butter));
+  color: #fff;
+  font-size: 1.25rem;
+  box-shadow: 0 3px 0 var(--accent-coral-dark);
+}
+
+/* Tactile cartoon buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  padding: 10px 18px;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 600;
+  font-size: 0.98rem;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+  user-select: none;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.btn:not(:disabled):active {
+  transform: translateY(3px);
+}
+
+.btn-primary {
+  background: var(--accent-coral);
+  color: #fff;
+  box-shadow: 0 4px 0 var(--accent-coral-dark);
+}
+
+.btn-primary:not(:disabled):hover {
+  filter: brightness(1.04);
+}
+
+.btn-primary:not(:disabled):active {
+  box-shadow: 0 1px 0 var(--accent-coral-dark);
+}
+
+.btn-sky {
+  background: var(--accent-sky);
+  color: #fff;
+  box-shadow: 0 4px 0 var(--accent-sky-dark);
+}
+
+.btn-sky:not(:disabled):active {
+  box-shadow: 0 1px 0 var(--accent-sky-dark);
+}
+
+.btn-mint {
+  background: var(--accent-mint);
+  color: #fff;
+  box-shadow: 0 4px 0 var(--accent-mint-dark);
+}
+
+.btn-mint:not(:disabled):active {
+  box-shadow: 0 1px 0 var(--accent-mint-dark);
+}
+
+.btn-soft {
+  background: var(--bg-card);
+  color: var(--text-main);
+  border-color: var(--border-strong);
+  box-shadow: 0 4px 0 var(--border-strong);
+}
+
+.btn-soft:not(:disabled):active {
+  box-shadow: 0 1px 0 var(--border-strong);
+}
+
+.btn-sm {
+  padding: 7px 13px;
+  font-size: 0.88rem;
+  border-radius: 11px;
+}
+
+/* Soft cartoon cards */
+.card {
+  background: var(--bg-card);
+  border: 2.5px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.pill-green {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+.pill-amber {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.pill-sky {
+  background: #E0F2FE;
+  color: #0369A1;
+}
+
+.pill-muted {
+  background: #F3EAE0;
+  color: var(--text-muted);
+}
+
+/* Form inputs */
+.input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 2px solid var(--border-strong);
+  background: var(--bg-soft);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.96rem;
+  font-weight: 700;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.input:focus {
+  border-color: var(--accent-sky);
+}
+
+.site-footer {
+  margin-top: 48px;
+  padding: 24px 0 36px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.hidden {
+  display: none !important;
+}

@@ -1,0 +1,289 @@
+import { DurableObject } from 'cloudflare:workers';
+import {
+  createInitialRoom,
+  joinRoomPlayer,
+  disconnectRoomPlayer,
+  leaveRoomPlayer,
+  addBotToRoom,
+  removeBotFromRoom,
+  startRoomGame,
+  backRoomToLobby,
+  applyRoomPlayerMove,
+  applyNextRoomBotMove
+} from './room-logic.js';
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateRoomCode(length = 6) {
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  }
+  return code;
+}
+
+function corsHeaders(extra = {}) {
+  return {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    ...extra
+  };
+}
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: corsHeaders({ 'Content-Type': 'application/json' })
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders() });
+    }
+
+    if (url.pathname === '/api/health') {
+      return jsonResponse({ ok: true, service: 'hacera-playground-rooms' });
+    }
+
+    if (url.pathname === '/api/rooms' && request.method === 'POST') {
+      const roomCode = generateRoomCode(6);
+      const id = env.GAME_ROOMS.idFromName(roomCode);
+      const stub = env.GAME_ROOMS.get(id);
+      await stub.fetch(`https://room.internal/init?code=${roomCode}`, { method: 'POST' });
+      return jsonResponse({ roomCode }, 201);
+    }
+
+    const wsMatch = url.pathname.match(/^\/api\/rooms\/([A-Za-z0-9]{4,10})\/ws$/);
+    if (wsMatch) {
+      if (request.headers.get('Upgrade') !== 'websocket') {
+        return jsonResponse({ error: 'Expected Upgrade: websocket' }, 426);
+      }
+      const roomCode = wsMatch[1].toUpperCase();
+      const id = env.GAME_ROOMS.idFromName(roomCode);
+      const stub = env.GAME_ROOMS.get(id);
+      return stub.fetch(request);
+    }
+
+    return jsonResponse({ error: 'Not found' }, 404);
+  }
+};
+
+export class GameRoomDurableObject extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS room_state (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          code TEXT NOT NULL,
+          payload TEXT NOT NULL
+        )
+      `);
+    });
+  }
+
+  loadRoom(fallbackCode = 'ROOM') {
+    const rows = this.ctx.storage.sql
+      .exec('SELECT code, payload FROM room_state WHERE id = 1')
+      .toArray();
+    if (rows.length > 0) {
+      return JSON.parse(rows[0].payload);
+    }
+    const fresh = createInitialRoom(fallbackCode);
+    this.saveRoom(fresh);
+    return fresh;
+  }
+
+  saveRoom(room) {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO room_state (id, code, payload) VALUES (1, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET code = excluded.code, payload = excluded.payload`,
+      room.code,
+      JSON.stringify(room)
+    );
+  }
+
+  broadcast(message) {
+    const raw = JSON.stringify(message);
+    for (const client of this.ctx.getWebSockets()) {
+      try {
+        client.send(raw);
+      } catch {
+        // Ignore broken sockets; webSocketClose handles cleanup
+      }
+    }
+  }
+
+  sendTo(ws, message) {
+    try {
+      ws.send(JSON.stringify(message));
+    } catch {
+      // Ignore broken socket
+    }
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+
+    if (url.pathname === '/init' && request.method === 'POST') {
+      const code = (url.searchParams.get('code') || 'ROOM').toUpperCase();
+      const room = this.loadRoom(code);
+      if (room.code !== code) {
+        room.code = code;
+        this.saveRoom(room);
+      }
+      return jsonResponse({ ok: true, code: room.code });
+    }
+
+    const match = url.pathname.match(/^\/api\/rooms\/([A-Za-z0-9]{4,10})\/ws$/);
+    const roomCode = match ? match[1].toUpperCase() : 'ROOM';
+    const playerId = (url.searchParams.get('playerId') || '').trim();
+    const playerName = (url.searchParams.get('name') || 'Pemain').trim();
+
+    if (!playerId) {
+      return jsonResponse({ error: 'playerId wajib diisi.' }, 400);
+    }
+
+    const room = this.loadRoom(roomCode);
+    const joined = joinRoomPlayer(room, playerId, playerName);
+    if (!joined.ok) {
+      return jsonResponse({ error: joined.error }, 409);
+    }
+
+    this.saveRoom(room);
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+
+    // Attach playerId metadata via WebSocket Hibernation API
+    this.ctx.acceptWebSocket(server, [playerId]);
+    server.serializeAttachment({ playerId });
+
+    this.broadcast({ type: 'room_state', room });
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, rawMessage) {
+    let data;
+    try {
+      const text = typeof rawMessage === 'string' ? rawMessage : new TextDecoder().decode(rawMessage);
+      data = JSON.parse(text);
+    } catch {
+      this.sendTo(ws, { type: 'error', message: 'Format pesan tidak valid.' });
+      return;
+    }
+
+    const attachment = ws.deserializeAttachment() || {};
+    const playerId = attachment.playerId;
+    if (!playerId) {
+      this.sendTo(ws, { type: 'error', message: 'Sesi pemain tidak dikenali.' });
+      return;
+    }
+
+    const room = this.loadRoom();
+
+    switch (data.type) {
+      case 'add_bot': {
+        const res = addBotToRoom(room, playerId);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
+      case 'remove_bot': {
+        const res = removeBotFromRoom(room, playerId);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
+      case 'start_game': {
+        const res = startRoomGame(room, playerId);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        await this.processBotTurns(room);
+        break;
+      }
+
+      case 'restart_game': {
+        const res = startRoomGame(room, playerId);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        await this.processBotTurns(room);
+        break;
+      }
+
+      case 'back_to_lobby': {
+        const res = backRoomToLobby(room, playerId);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
+      case 'make_move': {
+        const row = Number(data.row);
+        const col = Number(data.col);
+        const res = applyRoomPlayerMove(room, playerId, row, col);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({
+          type: 'move_applied',
+          room,
+          actorIndex: res.actorIndex,
+          waves: res.waves
+        });
+        await this.processBotTurns(room);
+        break;
+      }
+
+      case 'leave': {
+        leaveRoomPlayer(room, playerId);
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
+      default:
+        this.sendTo(ws, { type: 'error', message: 'Aksi tidak dikenal.' });
+    }
+  }
+
+  async processBotTurns(room) {
+    let safety = 0;
+    while (safety < 12) {
+      safety += 1;
+      const botRes = applyNextRoomBotMove(room);
+      if (!botRes) break;
+
+      await new Promise((r) => setTimeout(r, 450));
+      this.saveRoom(room);
+      this.broadcast({
+        type: 'move_applied',
+        room,
+        actorIndex: botRes.actorIndex,
+        waves: botRes.waves
+      });
+    }
+  }
+
+  async webSocketClose(ws) {
+    const attachment = ws.deserializeAttachment() || {};
+    if (!attachment.playerId) return;
+
+    const room = this.loadRoom();
+    disconnectRoomPlayer(room, attachment.playerId);
+    this.saveRoom(room);
+    this.broadcast({ type: 'room_state', room });
+  }
+}

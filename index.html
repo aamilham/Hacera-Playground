@@ -4,11 +4,261 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hacera Playground</title>
-  <link rel="stylesheet" href="./shared/theme.css" />
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <style>
+    .hero {
+      margin-top: 28px;
+      padding: 32px 28px;
+      background: linear-gradient(135deg, #FFF3DE 0%, #FFE9DC 55%, #E8F4FF 100%);
+      border: 2.5px solid var(--border-soft);
+      border-radius: 28px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .hero-copy {
+      max-width: 620px;
+    }
+
+    .hero h1 {
+      margin: 12px 0 10px;
+      font-size: clamp(1.9rem, 4vw, 2.7rem);
+      line-height: 1.12;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 1.04rem;
+      line-height: 1.55;
+      font-weight: 600;
+    }
+
+    .hero-art {
+      display: grid;
+      grid-template-columns: repeat(2, 54px);
+      gap: 10px;
+      padding: 14px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 2px solid var(--border-soft);
+      border-radius: 20px;
+    }
+
+    .mini-tile {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: #FFFDF8;
+      border: 2px solid var(--border-soft);
+    }
+
+    .mini-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.12);
+    }
+
+    .section-head {
+      margin: 34px 0 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 1.45rem;
+    }
+
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+    }
+
+    .game-card {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      transition: transform 0.15s ease;
+    }
+
+    .game-card.playable:hover {
+      transform: translateY(-4px);
+    }
+
+    .game-card.upcoming {
+      opacity: 0.82;
+      background: rgba(255, 255, 255, 0.72);
+    }
+
+    .game-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .game-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      font-size: 1.6rem;
+      margin: 14px 0 10px;
+      border: 2px solid var(--border-soft);
+    }
+
+    .game-card h3 {
+      margin: 0 0 6px;
+      font-size: 1.3rem;
+    }
+
+    .game-card p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+      line-height: 1.5;
+      font-weight: 600;
+    }
+
+    .game-meta {
+      margin-top: 12px;
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--text-muted);
+    }
+  </style>
 </head>
 <body>
-  <!-- TODO: Implement Hacera Playground dashboard & game catalog -->
-  <main id="app"></main>
-  <script type="module" src="./shared/audio.js"></script>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">
+        <span class="brand-badge">H</span>
+        <span>Hacera Playground</span>
+      </a>
+      <button id="soundToggle" class="btn btn-soft btn-sm" type="button">🔊 Suara Aktif</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-copy">
+        <span class="pill pill-amber">✨ PORTAL MINI-GAME SANTAI</span>
+        <h1>Hacera Playground</h1>
+        <p>
+          Kumpulan mini-game seru untuk dimainkan bareng teman di satu layar,
+          melawan Bot AI, atau mabar online lewat Room! Pilih permainan favoritmu di bawah ini.
+        </p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="mini-tile"><span class="mini-dot" style="background:#FF6B6B"></span></div>
+        <div class="mini-tile"><span class="mini-dot" style="background:#4D96FF"></span></div>
+        <div class="mini-tile"><span class="mini-dot" style="background:#FFB703"></span></div>
+        <div class="mini-tile"><span class="mini-dot" style="background:#38C172"></span></div>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <h2>🎮 Pilih Permainan</h2>
+      <span class="pill pill-muted">1 Tersedia • 3 Segera Hadir</span>
+    </div>
+
+    <section class="games-grid">
+      <article class="card game-card playable">
+        <div>
+          <div class="game-top">
+            <span class="pill pill-green">● Siap Dimainkan</span>
+            <span class="pill pill-sky">2–4 Pemain</span>
+          </div>
+          <div class="game-icon" style="background:#FFE8E5">🔴</div>
+          <h3>Perang Titik</h3>
+          <p>
+            Rebut kotak lawan lewat reaksi berantai di papan 7×7! Kumpulkan 4 titik
+            dalam satu kotak untuk menyebar dan memakan titik musuh.
+          </p>
+          <div class="game-meta">Strategi Papan • Lokal / Bot AI / Online Room</div>
+        </div>
+        <a id="playPerangTitikBtn" class="btn btn-primary" href="/games/perang-titik/">
+          Main Sekarang →
+        </a>
+      </article>
+
+      <article class="card game-card upcoming">
+        <div>
+          <div class="game-top">
+            <span class="pill pill-muted">🔒 Segera Hadir</span>
+            <span class="pill pill-muted">2–4 Pemain</span>
+          </div>
+          <div class="game-icon" style="background:#E6F7EC">🎲</div>
+          <h3>Ular Tangga Ceria</h3>
+          <p>
+            Balapan dadu klasik dengan papan pastel dan kartu kejutan ringan untuk
+            dimainkan santai bersama teman.
+          </p>
+          <div class="game-meta">Papan Dadu • Dalam Pengembangan</div>
+        </div>
+        <button class="btn btn-soft" type="button" disabled>Dalam Pengembangan</button>
+      </article>
+
+      <article class="card game-card upcoming">
+        <div>
+          <div class="game-top">
+            <span class="pill pill-muted">🔒 Segera Hadir</span>
+            <span class="pill pill-muted">2–6 Pemain</span>
+          </div>
+          <div class="game-icon" style="background:#E6F1FF">🎨</div>
+          <h3>Tebak Gambar Kilat</h3>
+          <p>
+            Gambar cepat dan tebak kata sebelum waktu habis dalam ronde singkat
+            yang penuh tawa.
+          </p>
+          <div class="game-meta">Pesta &amp; Tebakan • Dalam Pengembangan</div>
+        </div>
+        <button class="btn btn-soft" type="button" disabled>Dalam Pengembangan</button>
+      </article>
+
+      <article class="card game-card upcoming">
+        <div>
+          <div class="game-top">
+            <span class="pill pill-muted">🔒 Segera Hadir</span>
+            <span class="pill pill-muted">1v1 Duel</span>
+          </div>
+          <div class="game-icon" style="background:#FFF3D6">✌️</div>
+          <h3>Arena Suit Jepang</h3>
+          <p>
+            Duel cepat batu-gunting-kertas dengan kombo ronde dan sistem skor
+            terbaik dari 5 pertandingan.
+          </p>
+          <div class="game-meta">Aksi Cepat • Dalam Pengembangan</div>
+        </div>
+        <button class="btn btn-soft" type="button" disabled>Dalam Pengembangan</button>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer container">
+    Hacera Playground • Dibuat untuk keseruan bersama teman
+  </footer>
+
+  <script type="module">
+    import { bindMuteButton, playClick } from '/shared/audio.js';
+
+    bindMuteButton(document.getElementById('soundToggle'));
+    document.getElementById('playPerangTitikBtn')?.addEventListener('click', () => playClick());
+  </script>
 </body>
 </html>

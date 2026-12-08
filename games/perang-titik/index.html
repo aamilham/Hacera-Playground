@@ -4,12 +4,200 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Perang Titik — Hacera Playground</title>
-  <link rel="stylesheet" href="../../shared/theme.css" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <link rel="stylesheet" href="/games/perang-titik/style.css" />
 </head>
 <body>
-  <!-- TODO: Implement Perang Titik setup modal, 7x7 board, HUD, and victory modal -->
-  <main id="game-app"></main>
-  <script type="module" src="./game.js"></script>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-left">
+        <a class="btn btn-soft btn-sm" href="/">← Hacera Playground</a>
+        <div class="game-title-wrap">
+          <span class="font-display game-nav-title">Perang Titik</span>
+          <span id="modeBadge" class="pill pill-sky">Lokal</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="rulesBtn" class="btn btn-soft btn-sm" type="button">📖 Aturan</button>
+        <button id="setupBtn" class="btn btn-soft btn-sm" type="button">⚙️ Mode</button>
+        <button id="soundToggle" class="btn btn-soft btn-sm" type="button">🔊 Suara Aktif</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container game-layout">
+    <!-- Setup / Online Lobby View -->
+    <section id="setupSection" class="card setup-card">
+      <div class="setup-tabs" role="tablist">
+        <button id="tabLocalBtn" class="tab-btn active" type="button" role="tab">🏠 Main Lokal / Bot</button>
+        <button id="tabOnlineBtn" class="tab-btn" type="button" role="tab">🌐 Main Online (Room)</button>
+      </div>
+
+      <!-- Local Setup -->
+      <div id="localSetupPane" class="setup-pane">
+        <div class="pane-head">
+          <div>
+            <h2>Pengaturan Permainan Lokal</h2>
+            <p id="cornerHint" class="muted-text">2 Pemain dimulai dari pojok diagonal A1 &amp; G7.</p>
+          </div>
+          <div class="count-pills" role="group" aria-label="Jumlah pemain">
+            <button class="count-btn active" data-count="2" type="button">2 Pemain</button>
+            <button class="count-btn" data-count="3" type="button">3 Pemain</button>
+            <button class="count-btn" data-count="4" type="button">4 Pemain</button>
+          </div>
+        </div>
+
+        <div id="localPlayersList" class="players-config-grid"></div>
+
+        <div class="pane-actions">
+          <button id="startLocalBtn" class="btn btn-primary" type="button">🎮 Mulai Permainan</button>
+        </div>
+      </div>
+
+      <!-- Online Setup / Lobby -->
+      <div id="onlineSetupPane" class="setup-pane hidden">
+        <div id="onlineJoinView">
+          <div class="pane-head">
+            <div>
+              <h2>Mabar Online via Room</h2>
+              <p class="muted-text">Buat room baru atau masukkan kode room dari temanmu.</p>
+            </div>
+            <span id="serverHealthPill" class="pill pill-muted">Belum dicek</span>
+          </div>
+
+          <div class="online-form-grid">
+            <label class="field">
+              <span>Nama Kamu</span>
+              <input id="onlineNameInput" class="input" type="text" maxlength="18" placeholder="Misal: Aam" />
+            </label>
+
+            <label class="field">
+              <span>Kode Room (untuk gabung)</span>
+              <div class="inline-row">
+                <input id="roomCodeInput" class="input uppercase" type="text" maxlength="8" placeholder="MISAL: K7P4M2" />
+                <button id="joinRoomBtn" class="btn btn-sky" type="button">Gabung</button>
+              </div>
+            </label>
+          </div>
+
+          <div class="server-box">
+            <details id="serverDetails">
+              <summary>⚙️ Alamat Server Cloudflare Worker</summary>
+              <div class="server-config-row">
+                <input id="workerUrlInput" class="input" type="url" placeholder="https://hacera-rooms.nama-kamu.workers.dev" />
+                <button id="saveWorkerBtn" class="btn btn-soft btn-sm" type="button">Simpan &amp; Cek</button>
+              </div>
+              <p class="small-hint">
+                Di komputer lokal otomatis mengarah ke <code>http://127.0.0.1:8787</code>. Setelah deploy <code>worker/</code> ke Cloudflare, tempel URL Worker di sini sekali.
+              </p>
+            </details>
+          </div>
+
+          <div id="onlineJoinError" class="alert-error hidden"></div>
+
+          <div class="pane-actions">
+            <button id="createRoomBtn" class="btn btn-primary" type="button">✨ Buat Room Baru</button>
+          </div>
+        </div>
+
+        <!-- Online Room Lobby -->
+        <div id="onlineLobbyView" class="hidden">
+          <div class="lobby-header">
+            <div>
+              <span class="pill pill-green">● Room Aktif</span>
+              <div class="room-code-display">
+                <span>Kode Room:</span>
+                <strong id="lobbyRoomCode">------</strong>
+              </div>
+            </div>
+            <div class="lobby-header-actions">
+              <button id="copyRoomLinkBtn" class="btn btn-soft btn-sm" type="button">📋 Salin Link</button>
+              <button id="leaveRoomBtn" class="btn btn-soft btn-sm" type="button">🚪 Keluar</button>
+            </div>
+          </div>
+
+          <div id="lobbyPlayersList" class="lobby-players-grid"></div>
+
+          <div id="hostControlsBox" class="host-controls hidden">
+            <span class="muted-text">Isi slot kosong dengan Bot AI (opsional):</span>
+            <div class="inline-row">
+              <button id="addOnlineBotBtn" class="btn btn-soft btn-sm" type="button">+ Tambah Bot</button>
+              <button id="removeOnlineBotBtn" class="btn btn-soft btn-sm" type="button">- Kurangi Bot</button>
+            </div>
+          </div>
+
+          <div id="onlineLobbyError" class="alert-error hidden"></div>
+
+          <div class="pane-actions">
+            <button id="startOnlineBtn" class="btn btn-mint hidden" type="button">🚀 Mulai Pertandingan</button>
+            <span id="waitingHostNote" class="pill pill-amber hidden">Menunggu host memulai permainan...</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Active Match View -->
+    <section id="matchSection" class="match-grid hidden">
+      <aside class="hud-panel">
+        <div id="playersHud" class="players-hud"></div>
+
+        <div class="card status-box">
+          <div class="status-row">
+            <span class="muted-text">Status</span>
+            <strong id="turnStatusText">Giliran Pemain 1</strong>
+          </div>
+          <p id="moveLogText" class="move-log">Klik kotak berwarnamu untuk menambah +1 titik.</p>
+          <div class="status-actions">
+            <button id="restartMatchBtn" class="btn btn-soft btn-sm" type="button">🔄 Main Ulang</button>
+            <button id="backToLobbyBtn" class="btn btn-soft btn-sm" type="button">⚙️ Ubah Setup</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="board-stage">
+        <div class="card board-wrapper">
+          <div class="col-labels" id="colLabels" aria-hidden="true"></div>
+          <div class="board-with-rows">
+            <div class="row-labels" id="rowLabels" aria-hidden="true"></div>
+            <div id="boardGrid" class="board-grid" role="grid" aria-label="Papan Perang Titik 7 kali 7"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <div class="card modal-box">
+      <div class="modal-head">
+        <h3 id="rulesTitle">📖 Cara Bermain Perang Titik</h3>
+        <button id="closeRulesBtn" class="btn btn-soft btn-sm" type="button">✕</button>
+      </div>
+      <ul class="rules-list">
+        <li>Papan berukuran <strong>7×7</strong> (baris <code>A–G</code>, kolom <code>1–7</code>) untuk <strong>2–4 pemain</strong>.</li>
+        <li>Mode <strong>2 Pemain</strong> dimulai dari pojok berjauhan (<code>A1</code> &amp; <code>G7</code>). Mode <strong>3–4 Pemain</strong> berurutan searah jarum jam (<code>A1 → A7 → G7 → G1</code>).</li>
+        <li>Pada giliranmu, klik kotak milikmu sendiri untuk menambah <strong>+1 titik</strong>.</li>
+        <li>Saat sebuah kotak mencapai <strong>4 titik</strong>, kotak meledak dan menyebar <strong>1 titik</strong> ke atas, bawah, kiri, dan kanan.</li>
+        <li>Jika mengenai kotak lawan, kotak tersebut langsung <strong>dimakan (diambil alih)</strong> beserta isinya (+1 titik) dan bisa memicu <strong>reaksi berantai</strong>!</li>
+        <li>Pemain yang kehabisan titik dinyatakan kalah. Pemain terakhir yang bertahan menjadi pemenang.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Winner Modal -->
+  <div id="winnerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="winnerTitle">
+    <div class="card modal-box winner-box">
+      <div class="winner-crown">🏆</div>
+      <h2 id="winnerTitle">Pemenang!</h2>
+      <p id="winnerSubtitle" class="muted-text"></p>
+      <div class="winner-actions">
+        <button id="playAgainBtn" class="btn btn-primary" type="button">🔄 Main Lagi</button>
+        <button id="winnerSetupBtn" class="btn btn-soft" type="button">⚙️ Ganti Mode</button>
+        <a class="btn btn-soft" href="/">← Hacera Playground</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/games/perang-titik/game.js"></script>
 </body>
 </html>
