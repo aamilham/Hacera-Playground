@@ -486,6 +486,8 @@
   align-items: center;
   justify-content: center;
   cursor: default;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
   user-select: none;
   overflow: hidden;
@@ -685,4 +687,118 @@
   justify-content: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+@media (max-width: 860px) {
+  .match-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Keep players HUD above board, and move status/actions below board */
+  .hud-panel {
+    display: contents;
+  }
+
+  .players-hud {
+    order: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .board-stage {
+    order: 2;
+  }
+
+  .status-box {
+    order: 3;
+  }
+
+  .player-hud-card {
+    padding: 9px 10px;
+    border-radius: 14px;
+  }
+
+  .hud-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 0.85rem;
+    border-radius: 9px;
+  }
+
+  .hud-name {
+    font-size: 0.86rem;
+  }
+
+  .hud-sub {
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 540px) {
+  .game-layout {
+    padding-top: 14px;
+    padding-bottom: 28px;
+  }
+
+  .setup-pane {
+    padding: 16px;
+  }
+
+  .tab-btn {
+    font-size: 0.9rem;
+    padding: 12px 8px;
+  }
+
+  .count-pills {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .count-btn {
+    flex: 1;
+    padding: 8px 6px;
+    font-size: 0.88rem;
+  }
+
+  .board-wrapper {
+    padding: 10px 10px 12px 6px;
+    border-radius: 18px;
+  }
+
+  .col-labels {
+    margin-left: 20px;
+    gap: 4px;
+    font-size: 0.74rem;
+  }
+
+  .row-labels {
+    width: 14px;
+    gap: 4px;
+    font-size: 0.74rem;
+  }
+
+  .board-with-rows {
+    gap: 4px;
+  }
+
+  .board-grid {
+    gap: 4px;
+  }
+
+  .cell-btn {
+    border-radius: 9px;
+    border-width: 1.5px;
+    padding: 2px;
+  }
+
+  .dots-cluster {
+    gap: 2px;
+    padding: 2px;
+  }
+
+  .modal-box {
+    padding: 18px;
+  }
 }
