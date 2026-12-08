@@ -2,6 +2,10 @@ name = "hacera-playground-rooms"
 main = "src/index.js"
 compatibility_date = "2026-03-01"
 
+[observability]
+enabled = true
+head_sampling_rate = 1
+
 [durable_objects]
 bindings = [
   { name = "GAME_ROOMS", class_name = "GameRoomDurableObject" }

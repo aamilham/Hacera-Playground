@@ -55,6 +55,7 @@ export default {
       const id = env.GAME_ROOMS.idFromName(roomCode);
       const stub = env.GAME_ROOMS.get(id);
       await stub.fetch(`https://room.internal/init?code=${roomCode}`, { method: 'POST' });
+      console.log(JSON.stringify({ event: 'room_created', roomCode }));
       return jsonResponse({ roomCode }, 201);
     }
 
@@ -163,6 +164,7 @@ export class GameRoomDurableObject extends DurableObject {
     // Attach playerId metadata via WebSocket Hibernation API
     this.ctx.acceptWebSocket(server, [playerId]);
     server.serializeAttachment({ playerId });
+    console.log(JSON.stringify({ event: 'player_joined', roomCode: room.code, playerId, playerName, totalPlayers: room.players.length }));
 
     this.broadcast({ type: 'room_state', room });
 
@@ -209,6 +211,7 @@ export class GameRoomDurableObject extends DurableObject {
         const res = startRoomGame(room, playerId);
         if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
         this.saveRoom(room);
+        console.log(JSON.stringify({ event: 'game_started', roomCode: room.code, players: room.players.length }));
         this.broadcast({ type: 'room_state', room });
         await this.processBotTurns(room);
         break;
@@ -237,6 +240,14 @@ export class GameRoomDurableObject extends DurableObject {
         const res = applyRoomPlayerMove(room, playerId, row, col);
         if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
         this.saveRoom(room);
+        console.log(JSON.stringify({
+          event: 'move_applied',
+          roomCode: room.code,
+          actorIndex: res.actorIndex,
+          waves: res.waves.length,
+          status: room.gameState.status,
+          winner: room.gameState.winner
+        }));
         this.broadcast({
           type: 'move_applied',
           room,
@@ -284,6 +295,7 @@ export class GameRoomDurableObject extends DurableObject {
     const room = this.loadRoom();
     disconnectRoomPlayer(room, attachment.playerId);
     this.saveRoom(room);
+    console.log(JSON.stringify({ event: 'player_disconnected', roomCode: room.code, playerId: attachment.playerId }));
     this.broadcast({ type: 'room_state', room });
   }
 }
