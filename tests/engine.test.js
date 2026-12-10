@@ -101,3 +101,16 @@ test('bot chooses valid move and prefers capturing explosion', () => {
   const move = chooseBotMove(state, 1, () => 0);
   assert.deepEqual(move, { row: 5, col: 5 });
 });
+
+test('placement phase: each player picks an empty square, then play starts', () => {
+  let s = createGameState([{ name: 'A' }, { name: 'B' }], { placement: true });
+  assert.equal(s.status, 'placing');
+  assert.equal(isValidMove(s, 1, 3, 3), false); // not B's turn
+  s = applyMove(s, 0, 3, 3).state;
+  assert.equal(applyMove(s, 1, 3, 3).ok, false); // occupied
+  const bot = chooseBotMove(s, 1, () => 0);
+  s = applyMove(s, 1, bot.row, bot.col).state;
+  assert.equal(s.status, 'playing');
+  assert.equal(s.currentTurn, 0);
+  assert.equal(s.players[1].eliminated, false);
+});

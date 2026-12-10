@@ -239,7 +239,7 @@ function renderBoardAndHud(state, highlights = {}) {
   // Players HUD
   el.playersHud.innerHTML = '';
   state.players.forEach((player, idx) => {
-    const isTurn = state.status === 'playing' && state.currentTurn === idx;
+    const isTurn = state.status !== 'finished' && state.currentTurn === idx;
     const isMe = app.mode === 'online' && player.id === app.playerId;
 
     const card = document.createElement('div');
@@ -280,7 +280,9 @@ function renderBoardAndHud(state, highlights = {}) {
     const waitingRemote = app.mode === 'online' && state.currentTurn !== myIndex;
     el.turnStatusText.textContent = waitingRemote
       ? `Menunggu ${cur.name}...`
-      : `Giliran ${cur.name}`;
+      : state.status === 'placing'
+        ? `${cur.name}, pilih titik awalmu`
+        : `Giliran ${cur.name}`;
   }
 
   // Board cells
@@ -292,7 +294,7 @@ function renderBoardAndHud(state, highlights = {}) {
 
       const canClick =
         !app.isAnimating &&
-        state.status === 'playing' &&
+        state.status !== 'finished' &&
         isValidMove(state, myIndex, r, c);
 
       btn.className = `cell-btn ${(r + c) % 2 === 0 ? 'checker-light' : 'checker-dark'}`;
@@ -303,16 +305,18 @@ function renderBoardAndHud(state, highlights = {}) {
       if (explodingSet.has(key)) btn.classList.add('exploding');
       if (capturedSet.has(key)) btn.classList.add('captured');
 
-      if (cell.owner !== null && cell.dots > 0) {
+      const sig = cell.owner !== null && cell.dots > 0 ? `${cell.owner}:${cell.dots}` : '';
+      if (sig) {
         const pal = state.players[cell.owner];
         btn.style.background = pal.soft;
         btn.style.borderColor = canClick ? pal.border : pal.color;
-        btn.innerHTML = renderDotsHtml(cell.dots, pal.color);
+        updateCellDots(btn, cell, pal.color);
       } else {
         btn.style.background = '';
         btn.style.borderColor = '';
         btn.innerHTML = '';
       }
+      btn.dataset.sig = sig;
     }
   }
 
@@ -337,13 +341,77 @@ function renderDotsHtml(count, color) {
   return `<div class="dots-cluster count-${visualCount}">${dots}</div>${extra}`;
 }
 
+// Keep existing DOM when the same player's dot count changes, so old dots slide
+// to their new slots and only the new dot "splits" out of the cluster.
+function updateCellDots(btn, cell, color) {
+  const sig = `${cell.owner}:${cell.dots}`;
+  if (btn.dataset.sig === sig) return;
+  const cluster = btn.firstElementChild;
+  const prevOwner = btn.dataset.sig ? btn.dataset.sig.split(':')[0] : null;
+  if (!cluster || prevOwner !== String(cell.owner)) {
+    btn.innerHTML = renderDotsHtml(cell.dots, color);
+    return;
+  }
+  const visual = Math.min(cell.dots, 4);
+  cluster.className = `dots-cluster count-${visual}`;
+  while (cluster.children.length < visual) {
+    const t = document.createElement('span');
+    t.className = 'dot-token';
+    t.style.background = color;
+    cluster.appendChild(t);
+  }
+  while (cluster.children.length > visual) cluster.lastElementChild.remove();
+  const badge = btn.querySelector('.dot-extra-badge');
+  if (cell.dots > 4) {
+    if (badge) badge.textContent = `+${cell.dots - 4}`;
+    else btn.insertAdjacentHTML('beforeend', `<span class="dot-extra-badge">+${cell.dots - 4}</span>`);
+  } else if (badge) badge.remove();
+}
+
+// Fly one dot per direction from each exploding cell to its neighbour (off-board ones fade out).
+async function flyDots(sources, color) {
+  const grid = el.boardGrid;
+  const gridRect = grid.getBoundingClientRect();
+  const anims = [];
+  for (const { row, col, owner } of sources) {
+    const from = getCellButton(row, col).getBoundingClientRect();
+    const size = from.width * 0.3;
+    for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const nr = row + dr;
+      const nc = col + dc;
+      const inside = nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE;
+      const dx = (from.width + 6) * dc;
+      const dy = (from.height + 6) * dr;
+      const dot = document.createElement('span');
+      dot.className = 'flying-dot';
+      dot.style.cssText = `background:${color(owner)};width:${size}px;height:${size}px;` +
+        `left:${from.left - gridRect.left + (from.width - size) / 2}px;` +
+        `top:${from.top - gridRect.top + (from.height - size) / 2}px`;
+      grid.appendChild(dot);
+      anims.push(
+        dot.animate(
+          [
+            { transform: 'translate(0,0) scale(1)', opacity: 1 },
+            { transform: `translate(${dx}px,${dy}px) scale(${inside ? 1 : 0.4})`, opacity: inside ? 1 : 0 }
+          ],
+          { duration: 300, easing: 'ease-in-out', fill: 'forwards' }
+        ).finished
+      );
+    }
+  }
+  await Promise.all(anims);
+  grid.querySelectorAll('.flying-dot').forEach((d) => d.remove());
+}
+
 async function animateMoveOutcome(previousState, finalState, waves, actorName) {
   app.isAnimating = true;
   const move = finalState.lastMove;
 
   if (waves.length === 0) {
     playPlace();
-    el.moveLogText.textContent = `${actorName} menambah titik di ${move.coord}.`;
+    el.moveLogText.textContent = previousState.status === 'placing'
+      ? `${actorName} memilih titik awal di ${move.coord}.`
+      : `${actorName} menambah titik di ${move.coord}.`;
     app.gameState = finalState;
     renderBoardAndHud(finalState);
     app.isAnimating = false;
@@ -362,7 +430,19 @@ async function animateMoveOutcome(previousState, finalState, waves, actorName) {
   renderBoardAndHud(preWave);
   await sleep(220);
 
+  let prevBoard = preWave.board;
   for (const wave of waves) {
+    // Phase 1: source cells empty out while their dots fly to the neighbours.
+    const launching = prevBoard.map((row) => row.map((cell) => ({ ...cell })));
+    for (const e of wave.exploded) {
+      const cell = launching[e.row][e.col];
+      cell.dots -= 4;
+      if (cell.dots <= 0) Object.assign(cell, { dots: 0, owner: null });
+    }
+    renderBoardAndHud({ ...finalState, board: launching, players: wave.players, status: 'playing', winner: null });
+    await flyDots(wave.exploded, (o) => finalState.players[o].color);
+    prevBoard = wave.board;
+
     const explodingSet = new Set(wave.exploded.map((e) => `${e.row},${e.col}`));
     const capturedSet = new Set(wave.capturedCells.map((c) => `${c.row},${c.col}`));
 
@@ -380,7 +460,7 @@ async function animateMoveOutcome(previousState, finalState, waves, actorName) {
       winner: null
     };
     renderBoardAndHud(midState, { explodingSet, capturedSet });
-    await sleep(320);
+    await sleep(200);
   }
 
   app.gameState = finalState;
@@ -418,8 +498,8 @@ function startLocalMatch() {
   app.mode = 'local';
   app.room = null;
   const configs = app.localConfigs.slice(0, app.localCount);
-  app.gameState = createGameState(configs);
-  el.moveLogText.textContent = 'Permainan dimulai! Klik kotak milikmu untuk menambah +1 titik.';
+  app.gameState = createGameState(configs, { placement: true });
+  el.moveLogText.textContent = 'Permainan dimulai! Tiap pemain memilih satu kotak kosong sebagai titik awal.';
   el.winnerModal.classList.add('hidden');
   showMatchView();
   renderBoardAndHud(app.gameState);
@@ -436,7 +516,7 @@ function clearBotTimer() {
 function scheduleLocalBotTurn() {
   clearBotTimer();
   app.botTimer = setTimeout(async () => {
-    if (app.mode !== 'local' || !app.gameState || app.gameState.status !== 'playing' || app.isAnimating) {
+    if (app.mode !== 'local' || !app.gameState || app.gameState.status === 'finished' || app.isAnimating) {
       return;
     }
     const botIdx = app.gameState.currentTurn;
@@ -456,7 +536,7 @@ function scheduleLocalBotTurn() {
 }
 
 async function onCellClicked(row, col) {
-  if (app.isAnimating || !app.gameState || app.gameState.status !== 'playing') return;
+  if (app.isAnimating || !app.gameState || app.gameState.status === 'finished') return;
 
   if (app.mode === 'local') {
     const playerIdx = app.gameState.currentTurn;

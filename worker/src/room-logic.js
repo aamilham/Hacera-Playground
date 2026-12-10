@@ -131,7 +131,8 @@ export function startRoomGame(room, requesterId) {
       id: p.id,
       name: p.name,
       isBot: p.isBot
-    }))
+    })),
+    { placement: true }
   );
   room.updatedAt = Date.now();
   return { ok: true, room };
@@ -171,7 +172,7 @@ export function applyRoomPlayerMove(room, playerId, row, col) {
 }
 
 export function applyNextRoomBotMove(room) {
-  if (room.status !== 'playing' || !room.gameState || room.gameState.status !== 'playing') {
+  if (room.status !== 'playing' || !room.gameState || room.gameState.status === 'finished') {
     return null;
   }
   const turnIdx = room.gameState.currentTurn;

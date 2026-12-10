@@ -474,6 +474,7 @@
 }
 
 .board-grid {
+  position: relative;
   flex: 1;
   min-width: 0;
   width: 100%;
@@ -540,56 +541,43 @@
   animation: squishy-capture 0.34s ease;
 }
 
-/* Dots layout inside cell */
+/* Dots layout inside cell: absolute slots so dots glide when the count changes */
 .dots-cluster {
+  position: relative;
   width: 100%;
   height: 100%;
-  display: grid;
-  place-items: center;
-  gap: 3px;
-  padding: 3px;
-}
-
-.dots-cluster.count-1 {
-  grid-template-columns: 1fr;
-}
-
-.dots-cluster.count-2 {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-.dots-cluster.count-3 {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-.dots-cluster.count-3 .dot-token:last-child {
-  grid-column: 1 / span 2;
-}
-
-.dots-cluster.count-4 {
-  grid-template-columns: repeat(2, 1fr);
 }
 
 .dot-token {
-  position: relative;
-  width: 44%;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 36%;
   max-width: 22px;
   aspect-ratio: 1 / 1;
   border-radius: 50%;
+  transform: translate(-50%, -50%);
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18), inset -2px -2px 0 rgba(0, 0, 0, 0.12);
-  animation: dot-pop 0.22s ease;
+  transition: left 0.25s ease, top 0.25s ease;
+  animation: dot-split 0.28s ease-out;
 }
 
-.dots-cluster.count-1 .dot-token {
-  width: 56%;
-  max-width: 28px;
-}
+.count-2 .dot-token:nth-child(1) { left: 30%; }
+.count-2 .dot-token:nth-child(2) { left: 70%; }
+.count-3 .dot-token:nth-child(1) { left: 30%; top: 32%; }
+.count-3 .dot-token:nth-child(2) { left: 70%; top: 32%; }
+.count-3 .dot-token:nth-child(3) { left: 50%; top: 70%; }
+.count-4 .dot-token:nth-child(1) { left: 30%; top: 30%; }
+.count-4 .dot-token:nth-child(2) { left: 70%; top: 30%; }
+.count-4 .dot-token:nth-child(3) { left: 30%; top: 70%; }
+.count-4 .dot-token:nth-child(4) { left: 70%; top: 70%; }
 
-.dots-cluster.count-2 .dot-token,
-.dots-cluster.count-3 .dot-token,
-.dots-cluster.count-4 .dot-token {
-  width: 72%;
-  max-width: 18px;
+.flying-dot {
+  position: absolute;
+  z-index: 5;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18), inset -2px -2px 0 rgba(0, 0, 0, 0.12);
 }
 
 /* Glossy cartoon highlight */
@@ -617,10 +605,8 @@
   padding: 0 5px;
 }
 
-@keyframes dot-pop {
-  0% { transform: scale(0.5); }
-  70% { transform: scale(1.15); }
-  100% { transform: scale(1); }
+@keyframes dot-split {
+  from { left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.6); }
 }
 
 @keyframes pop-burst {

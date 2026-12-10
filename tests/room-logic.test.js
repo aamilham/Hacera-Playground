@@ -41,6 +41,11 @@ test('only host can add/remove bots and start game', () => {
   // Cannot join new player mid-game
   assert.equal(joinRoomPlayer(room, 'u3', 'Telat').ok, false);
 
+  // Placement phase: host picks a square, bot picks one, then normal play
+  assert.equal(applyRoomPlayerMove(room, 'u1', 0, 0).ok, true);
+  assert.equal(applyNextRoomBotMove(room).actorIndex, 1);
+  assert.equal(room.gameState.status, 'playing');
+
   // Move by wrong player is rejected; move by P1 succeeds and bot responds
   assert.equal(applyRoomPlayerMove(room, 'u2', 0, 0).ok, false);
   const moveRes = applyRoomPlayerMove(room, 'u1', 0, 0);

@@ -72,7 +72,7 @@ export function computePlayerStats(board, players) {
  * Creates a fresh Perang Titik match state for 2 to 4 players.
  * Each item in playerConfigs: { id?, name?, isBot? }
  */
-export function createGameState(playerConfigs) {
+export function createGameState(playerConfigs, { placement = false } = {}) {
   if (!Array.isArray(playerConfigs) || playerConfigs.length < 2 || playerConfigs.length > 4) {
     throw new Error('Perang Titik membutuhkan 2 sampai 4 pemain.');
   }
@@ -85,7 +85,7 @@ export function createGameState(playerConfigs) {
   const players = playerConfigs.map((cfg, index) => {
     const palette = PLAYER_PALETTE[index];
     const [r, c] = corners[index];
-    board[r][c] = { owner: index, dots: 1 };
+    if (!placement) board[r][c] = { owner: index, dots: 1 };
     return {
       index,
       id: cfg.id ?? `p${index + 1}`,
@@ -95,8 +95,8 @@ export function createGameState(playerConfigs) {
       soft: palette.soft,
       border: palette.border,
       dark: palette.dark,
-      dots: 1,
-      cells: 1,
+      dots: placement ? 0 : 1,
+      cells: placement ? 0 : 1,
       eliminated: false
     };
   });
@@ -106,18 +106,19 @@ export function createGameState(playerConfigs) {
     players,
     currentTurn: 0,
     turnNumber: 1,
-    status: 'playing',
+    status: placement ? 'placing' : 'playing',
     winner: null,
     lastMove: null
   };
 }
 
 export function isValidMove(state, playerIndex, row, col) {
-  if (!state || state.status !== 'playing') return false;
+  if (!state || (state.status !== 'playing' && state.status !== 'placing')) return false;
   if (state.currentTurn !== playerIndex) return false;
   const player = state.players[playerIndex];
   if (!player || player.eliminated) return false;
   if (row < 0 || row >= BOARD_SIZE || col < 0 || col >= BOARD_SIZE) return false;
+  if (state.status === 'placing') return state.board[row][col].owner === null;
   return state.board[row][col].owner === playerIndex;
 }
 
@@ -146,6 +147,27 @@ function findNextTurnIndex(players, currentIndex) {
 export function applyMove(state, playerIndex, row, col) {
   if (!isValidMove(state, playerIndex, row, col)) {
     return { ok: false, error: 'Langkah tidak valid. Pilih kotak milikmu saat giliranmu.' };
+  }
+
+  if (state.status === 'placing') {
+    // Starting phase: each player picks one empty square, in turn order.
+    const board = cloneBoard(state.board);
+    board[row][col] = { owner: playerIndex, dots: 1 };
+    const done = playerIndex === state.players.length - 1;
+    // Players yet to place have 0 dots but must not count as eliminated.
+    const players = computePlayerStats(board, state.players).map((p) => ({ ...p, eliminated: false }));
+    return {
+      ok: true,
+      waves: [],
+      state: {
+        ...state,
+        board,
+        players,
+        currentTurn: done ? 0 : playerIndex + 1,
+        status: done ? 'playing' : 'placing',
+        lastMove: { playerIndex, row, col, coord: formatCoord(row, col), wavesCount: 0 }
+      }
+    };
   }
 
   const board = cloneBoard(state.board);
@@ -252,8 +274,27 @@ export function applyMove(state, playerIndex, row, col) {
  * Selects a tactical move [row, col] for a Bot AI player.
  */
 export function chooseBotMove(state, botIndex, rng = Math.random) {
-  if (!state || state.status !== 'playing' || state.currentTurn !== botIndex) {
+  if (!state || (state.status !== 'playing' && state.status !== 'placing') || state.currentTurn !== botIndex) {
     return null;
+  }
+
+  if (state.status === 'placing') {
+    // Pick the empty square farthest from already placed dots (random tie-break).
+    let best = null;
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (state.board[r][c].owner !== null) continue;
+        let near = BOARD_SIZE * 2;
+        for (let rr = 0; rr < BOARD_SIZE; rr++) {
+          for (let cc = 0; cc < BOARD_SIZE; cc++) {
+            if (state.board[rr][cc].owner !== null) near = Math.min(near, Math.abs(rr - r) + Math.abs(cc - c));
+          }
+        }
+        const score = near + rng();
+        if (!best || score > best.score) best = { row: r, col: c, score };
+      }
+    }
+    return best && { row: best.row, col: best.col };
   }
 
   const candidates = [];
