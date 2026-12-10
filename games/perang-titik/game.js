@@ -20,7 +20,6 @@ import {
 } from '../../shared/audio.js';
 import {
   getWorkerBaseUrl,
-  setWorkerBaseUrl,
   getOrCreatePlayerId,
   getSavedNickname,
   setSavedNickname
@@ -57,9 +56,6 @@ const el = {
   roomCodeInput: document.getElementById('roomCodeInput'),
   joinRoomBtn: document.getElementById('joinRoomBtn'),
   createRoomBtn: document.getElementById('createRoomBtn'),
-  workerUrlInput: document.getElementById('workerUrlInput'),
-  saveWorkerBtn: document.getElementById('saveWorkerBtn'),
-  serverDetails: document.getElementById('serverDetails'),
   onlineJoinError: document.getElementById('onlineJoinError'),
 
   lobbyRoomCode: document.getElementById('lobbyRoomCode'),
@@ -568,15 +564,7 @@ async function onCellClicked(row, col) {
 
 // ---------- Online Room & Durable Object Integration ----------
 async function refreshServerHealth() {
-  const url = setWorkerBaseUrl(el.workerUrlInput.value || app.workerUrl);
-  app.workerUrl = url;
-
-  if (!url) {
-    el.serverHealthPill.textContent = 'URL Worker belum diisi';
-    el.serverHealthPill.className = 'pill pill-amber';
-    el.serverDetails.open = true;
-    return false;
-  }
+  const url = app.workerUrl;
 
   el.serverHealthPill.textContent = 'Mengecek...';
   el.serverHealthPill.className = 'pill pill-muted';
@@ -620,13 +608,7 @@ async function handleCreateRoom() {
   const name = getValidatedNickname();
   if (!name) return;
 
-  const url = setWorkerBaseUrl(el.workerUrlInput.value || app.workerUrl);
-  app.workerUrl = url;
-  if (!url) {
-    showJoinError('Isi dulu Alamat Server Cloudflare Worker di bawah.');
-    el.serverDetails.open = true;
-    return;
-  }
+  const url = app.workerUrl;
 
   el.createRoomBtn.disabled = true;
   try {
@@ -651,13 +633,7 @@ function handleJoinRoom() {
     return;
   }
 
-  const url = setWorkerBaseUrl(el.workerUrlInput.value || app.workerUrl);
-  app.workerUrl = url;
-  if (!url) {
-    showJoinError('Isi dulu Alamat Server Cloudflare Worker di bawah.');
-    el.serverDetails.open = true;
-    return;
-  }
+  const url = app.workerUrl;
 
   connectToRoom(code, name);
 }
@@ -852,10 +828,6 @@ function bindEvents() {
 
   el.startLocalBtn.addEventListener('click', startLocalMatch);
 
-  el.saveWorkerBtn.addEventListener('click', async () => {
-    playClick();
-    await refreshServerHealth();
-  });
   el.createRoomBtn.addEventListener('click', handleCreateRoom);
   el.joinRoomBtn.addEventListener('click', handleJoinRoom);
   el.leaveRoomBtn.addEventListener('click', leaveOnlineRoom);
@@ -943,7 +915,6 @@ function bootstrap() {
   bindEvents();
 
   el.onlineNameInput.value = getSavedNickname();
-  el.workerUrlInput.value = app.workerUrl;
 
   const params = new URLSearchParams(window.location.search);
   const roomFromUrl = (params.get('room') || '').trim().toUpperCase();

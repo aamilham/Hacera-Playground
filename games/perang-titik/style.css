@@ -202,37 +202,6 @@
   letter-spacing: 0.08em;
 }
 
-.server-box {
-  margin-top: 16px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--bg-soft);
-  border: 2px dashed var(--border-strong);
-}
-
-.server-box summary {
-  cursor: pointer;
-  font-weight: 800;
-  font-size: 0.9rem;
-}
-
-.server-config-row {
-  margin-top: 10px;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.server-config-row .input {
-  flex: 1 1 260px;
-}
-
-.small-hint {
-  margin: 8px 0 0;
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  font-weight: 600;
-}
 
 .alert-error {
   margin-top: 14px;
