@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Wordle</title>
+    <!-- Menggunakan Google Fonts untuk tipografi yang bersih dan modern -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Variabel Warna & Tema */
+        :root {
+            --bg-color: #121213;
+            --surface-color: #1a1a1b;
+            --border-color: #3a3a3c;
+            --border-active: #565758;
+            --text-color: #ffffff;
+            --text-muted: #818384;
+            --key-bg: #818384;
+            --key-hover: #9a9c9e;
+            
+            /* Warna Status Tebakan */
+            --color-correct: #538d4e;   /* Hijau: Huruf & Posisi Benar */
+            --color-present: #b59f3b;   /* Kuning: Huruf Benar, Posisi Salah */
+            --color-absent: #3a3a3c;    /* Abu-abu: Huruf Tidak Ada */
+            
+            /* Shadow & Radius */
+            --radius-sm: 6px;
+            --radius-md: 12px;
+        }
+
+        /* Reset & Base Styles */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100dvh;
+            overflow: hidden;
+        }
+
+        /* Header / Navbar */
+        header {
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .header-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            background: linear-gradient(135deg, #ffffff 0%, #a5b4fc 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .icon-btn {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            width: 38px;
+            height: 38px;
+            border-radius: var(--radius-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .icon-btn:hover {
+            background: var(--border-color);
+            transform: translateY(-1px);
+        }
+
+        .icon-btn:active {
+            transform: translateY(0);
+        }
+
+        /* Container Notifikasi (Toast) */
+        #toast-container {
+            position: fixed;
+            top: 70px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+        }
+
+        .toast {
+            background-color: #ffffff;
+            color: #121213;
+            padding: 10px 20px;
+            border-radius: var(--radius-sm);
+            font-weight: 700;
+            font-size: 0.9rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            animation: fadeInDown 0.25s ease forwards;
+            text-align: center;
+        }
+
+        .toast.fade-out {
+            animation: fadeOutUp 0.25s ease forwards;
+        }
+
+        /* Area Papan Permainan (Grid) */
+        #board-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-grow: 1;
+            width: 100%;
+            padding: 12px;
+            overflow: hidden;
+        }
+
+        #board {
+            display: grid;
+            grid-template-rows: repeat(6, 1fr);
+            grid-gap: 6px;
+            width: min(350px, 85vw);
+            height: min(420px, 54dvh);
+            aspect-ratio: 5 / 6;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            grid-gap: 6px;
+            width: 100%;
+            height: 100%;
+        }
+
+        .tile {
+            width: 100%;
+            height: 100%;
+            border: 2px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: clamp(1.5rem, 4vh, 2rem);
+            font-weight: 700;
+            line-height: 1;
+            text-transform: uppercase;
+            color: #ffffff;
+            background-color: transparent;
+            user-select: none;
+            transition: transform 0.1s ease, border-color 0.1s ease, background-color 0.2s ease;
+        }
+
+        /* Status Kotak */
+        .tile[data-state="active"] {
+            border-color: var(--border-active);
+            background-color: rgba(255, 255, 255, 0.08);
+            color: #ffffff;
+            animation: popIn 0.1s ease-in-out;
+        }
+
+        .tile[data-state="correct"] {
+            background-color: var(--color-correct) !important;
+            border-color: var(--color-correct) !important;
+            color: #ffffff !important;
+        }
+
+        .tile[data-state="present"] {
+            background-color: var(--color-present) !important;
+            border-color: var(--color-present) !important;
+            color: #ffffff !important;
+        }
+
+        .tile[data-state="absent"] {
+            background-color: var(--color-absent) !important;
+            border-color: var(--color-absent) !important;
+            color: #ffffff !important;
+        }
+
+        /* Animasi Kotak */
+        .tile.flip {
+            animation: flipTile 0.5s ease forwards;
+        }
+
+        .row.shake {
+            animation: shakeRow 0.5s ease;
+        }
+
+        .tile.bounce {
+            animation: bounceTile 0.6s ease;
+        }
+
+        /* Area Keyboard Virtual */
+        #keyboard-container {
+            width: 100%;
+            max-width: 500px;
+            padding: 8px 8px 16px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .keyboard-row {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            width: 100%;
+        }
+
+        .key {
+            font-family: 'Poppins', sans-serif;
+            font-weight: 700;
+            font-size: 0.95rem;
+            height: 54px;
+            border-radius: var(--radius-sm);
+            border: none;
+            background-color: var(--key-bg);
+            color: var(--text-color);
+            cursor: pointer;
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-transform: uppercase;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        .key:hover {
+            background-color: var(--key-hover);
+        }
+
+        .key:active {
+            transform: scale(0.95);
+        }
+
+        .key.wide {
+            flex: 1.5;
+            font-size: 0.8rem;
+        }
+
+        .key[data-state="correct"] {
+            background-color: var(--color-correct);
+        }
+
+        .key[data-state="present"] {
+            background-color: var(--color-present);
+        }
+
+        .key[data-state="absent"] {
+            background-color: var(--color-absent);
+        }
+
+        /* Modal Dialog */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(4px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+            padding: 16px;
+        }
+
+        .modal-overlay.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal-content {
+            background-color: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            width: 100%;
+            max-width: 420px;
+            padding: 24px;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            transform: translateY(20px);
+            transition: transform 0.25s ease;
+        }
+
+        .modal-overlay.open .modal-content {
+            transform: translateY(0);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .modal-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.5rem;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .close-btn:hover {
+            color: var(--text-color);
+        }
+
+        .modal-body {
+            font-size: 0.9rem;
+            line-height: 1.6;
+            color: #d7dadc;
+        }
+
+        .example-row {
+            display: flex;
+            gap: 6px;
+            margin: 12px 0 6px 0;
+        }
+
+        .example-tile {
+            width: 38px;
+            height: 38px;
+            border: 2px solid var(--border-color);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+
+        /* Statistik & Tombol Main Lagi */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            text-align: center;
+            margin: 16px 0 24px 0;
+        }
+
+        .stat-box {
+            background: var(--bg-color);
+            padding: 12px 4px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .btn-primary {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #538d4e 0%, #3e6e3a 100%);
+            color: white;
+            border: none;
+            border-radius: var(--radius-sm);
+            font-family: 'Poppins', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            box-shadow: 0 4px 12px rgba(83, 141, 78, 0.3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(83, 141, 78, 0.4);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        /* Keyframes Animasi */
+        @keyframes popIn {
+            0% { transform: scale(0.85); }
+            50% { transform: scale(1.08); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes flipTile {
+            0% { transform: rotateX(0deg); }
+            50% { transform: rotateX(90deg); }
+            100% { transform: rotateX(0deg); }
+        }
+
+        @keyframes shakeRow {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-6px); }
+            20%, 40%, 60%, 80% { transform: translateX(6px); }
+        }
+
+        @keyframes bounceTile {
+            0%, 20% { transform: translateY(0); }
+            40% { transform: translateY(-20px); }
+            50% { transform: translateY(5px); }
+            60% { transform: translateY(-10px); }
+            80% { transform: translateY(2px); }
+            100% { transform: translateY(0); }
+        }
+
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeOutUp {
+            from { opacity: 1; transform: translateY(0); }
+            to { opacity: 0; transform: translateY(-10px); }
+        }
+
+        /* Penyesuaian Layar Kecil */
+        @media (max-height: 640px) {
+            #board { width: min(290px, 80vw); height: min(348px, 48dvh); }
+            .tile { font-size: 1.4rem; }
+            .key { height: 44px; font-size: 0.85rem; }
+            header { padding: 8px 16px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header>
+        <button class="icon-btn" id="btn-help" title="How to Play" aria-label="How to Play">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+        </button>
+        
+        <h1 class="header-title">WORDLE</h1>
+        
+        <div class="header-actions">
+            <button class="icon-btn" id="btn-reveal" title="Reveal Answer" aria-label="Reveal Answer">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+            </button>
+            <button class="icon-btn" id="btn-stats" title="Statistics" aria-label="Statistics">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="20" x2="18" y2="10"></line>
+                    <line x1="12" y1="20" x2="12" y2="4"></line>
+                    <line x1="6" y1="20" x2="6" y2="14"></line>
+                </svg>
+            </button>
+            <button class="icon-btn" id="btn-restart-header" title="New Word" aria-label="New Word">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 2v6h-6"></path>
+                    <path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path>
+                    <path d="M3 22v-6h6"></path>
+                    <path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Container Notifikasi -->
+    <div id="toast-container"></div>
+
+    <!-- Area Papan Tebakan -->
+    <main id="board-container">
+        <div id="board"></div>
+    </main>
+
+    <!-- Area Keyboard Virtual -->
+    <section id="keyboard-container">
+        <div class="keyboard-row">
+            <button class="key" data-key="Q">Q</button>
+            <button class="key" data-key="W">W</button>
+            <button class="key" data-key="E">E</button>
+            <button class="key" data-key="R">R</button>
+            <button class="key" data-key="T">T</button>
+            <button class="key" data-key="Y">Y</button>
+            <button class="key" data-key="U">U</button>
+            <button class="key" data-key="I">I</button>
+            <button class="key" data-key="O">O</button>
+            <button class="key" data-key="P">P</button>
+        </div>
+        <div class="keyboard-row" style="padding: 0 16px;">
+            <button class="key" data-key="A">A</button>
+            <button class="key" data-key="S">S</button>
+            <button class="key" data-key="D">D</button>
+            <button class="key" data-key="F">F</button>
+            <button class="key" data-key="G">G</button>
+            <button class="key" data-key="H">H</button>
+            <button class="key" data-key="J">J</button>
+            <button class="key" data-key="K">K</button>
+            <button class="key" data-key="L">L</button>
+        </div>
+        <div class="keyboard-row">
+            <button class="key wide" data-key="ENTER">ENTER</button>
+            <button class="key" data-key="Z">Z</button>
+            <button class="key" data-key="X">X</button>
+            <button class="key" data-key="C">C</button>
+            <button class="key" data-key="V">V</button>
+            <button class="key" data-key="B">B</button>
+            <button class="key" data-key="N">N</button>
+            <button class="key" data-key="M">M</button>
+            <button class="key wide" data-key="BACKSPACE" aria-label="Delete">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path>
+                    <line x1="18" y1="9" x2="12" y2="15"></line>
+                    <line x1="12" y1="9" x2="18" y2="15"></line>
+                </svg>
+            </button>
+        </div>
+    </section>
+
+    <!-- Modal Cara Bermain -->
+    <div class="modal-overlay" id="modal-help">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">How To Play</h2>
+                <button class="close-btn" data-close="modal-help">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Guess the secret 5-letter word in <strong>6 tries</strong>.</p>
+                <p style="margin-top: 8px;">After each guess, the color of the tiles will change to show how close your guess was to the word.</p>
+                
+                <div style="margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 12px;">
+                    <strong>Examples:</strong>
+                    
+                    <div class="example-row">
+                        <div class="example-tile" style="background: var(--color-correct); border-color: var(--color-correct);">W</div>
+                        <div class="example-tile">E</div>
+                        <div class="example-tile">A</div>
+                        <div class="example-tile">R</div>
+                        <div class="example-tile">Y</div>
+                    </div>
+                    <p><strong>W</strong> is in the word and in the correct spot.</p>
+
+                    <div class="example-row">
+                        <div class="example-tile">P</div>
+                        <div class="example-tile" style="background: var(--color-present); border-color: var(--color-present);">I</div>
+                        <div class="example-tile">L</div>
+                        <div class="example-tile">L</div>
+                        <div class="example-tile">S</div>
+                    </div>
+                    <p><strong>I</strong> is in the word but in the wrong spot.</p>
+
+                    <div class="example-row">
+                        <div class="example-tile">V</div>
+                        <div class="example-tile">A</div>
+                        <div class="example-tile">G</div>
+                        <div class="example-tile" style="background: var(--color-absent); border-color: var(--color-absent);">U</div>
+                        <div class="example-tile">E</div>
+                    </div>
+                    <p><strong>U</strong> is not in the word in any spot.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Statistik & Hasil -->
+    <div class="modal-overlay" id="modal-stats">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title" id="stats-modal-title">Statistics</h2>
+                <button class="close-btn" data-close="modal-stats">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="result-banner" style="text-align: center; margin-bottom: 12px; display: none;">
+                    <p id="result-message" style="font-size: 1.1rem; font-weight: 700;"></p>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">
+                        Secret word: <strong id="secret-word-reveal" style="color: #ffffff; letter-spacing: 2px;"></strong>
+                    </p>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-value" id="stat-played">0</div>
+                        <div class="stat-label">Played</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="stat-win-pct">0%</div>
+                        <div class="stat-label">Win %</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="stat-streak">0</div>
+                        <div class="stat-label">Current Streak</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="stat-max-streak">0</div>
+                        <div class="stat-label">Max Streak</div>
+                    </div>
+                </div>
+
+                <button class="btn-primary" id="btn-play-again">Play New Word</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Fallback English Vocabulary List (5-Letter Words)
+         * Used when offline or if external dictionary API fails to load.
+         */
+        const FALLBACK_WORDS = [
+            "ABOUT", "ABOVE", "ABUSE", "ACTOR", "ACUTE", "ADMIT", "ADOPT", "ADULT", "AFTER", "AGAIN",
+            "AGENT", "AGREE", "AHEAD", "ALARM", "ALBUM", "ALERT", "ALIEN", "ALIGN", "ALIKE", "ALIVE",
+            "ALLOW", "ALONE", "ALONG", "ALTER", "AMONG", "ANGER", "ANGLE", "ANGRY", "APART", "APPLE",
+            "APPLY", "ARENA", "ARGUE", "ARISE", "ARRAY", "ASIDE", "ASSET", "AUDIO", "AUDIT", "AVOID",
+            "AWARD", "AWARE", "BADLY", "BAKER", "BASES", "BASIC", "BASIS", "BEACH", "BEGAN", "BEGIN",
+            "BEING", "BELOW", "BENCH", "BILLY", "BIRTH", "BLACK", "BLAME", "BLIND", "BLOCK", "BLOOD",
+            "BOARD", "BOOST", "BOOTH", "BOUND", "BRAIN", "BRAND", "BREAD", "BREAK", "BREED", "BRIEF",
+            "BRING", "BROAD", "BROKE", "BROWN", "BUILD", "BUILT", "BUYER", "CABLE", "CALIF", "CARRY",
+            "CATCH", "CAUSE", "CHAIN", "CHAIR", "CHART", "CHASE", "CHEAP", "CHECK", "CHEST", "CHIEF",
+            "CHILD", "CHINA", "CHOSE", "CIVIL", "CLAIM", "CLASS", "CLEAN", "CLEAR", "CLICK", "CLOCK",
+            "CLOSE", "COACH", "COAST", "COULD", "COUNT", "COURT", "COVER", "CRAFT", "CRASH", "CREAM",
+            "CRIME", "CROSS", "CROWD", "CROWN", "CURVE", "CYCLE", "DAILY", "DANCE", "DATED", "DEALT",
+            "DEATH", "DEBUT", "DELAY", "DEPTH", "DOING", "DOUBT", "DOZEN", "DRAFT", "DRAMA", "DRAWN",
+            "DREAM", "DRESS", "DRILL", "DRINK", "DRIVE", "DROVE", "DYING", "EAGER", "EARLY", "EARTH",
+            "EIGHT", "ELITE", "EMPTY", "ENEMY", "ENJOY", "ENTER", "ENTRY", "EQUAL", "ERROR", "EVENT",
+            "EVERY", "EXACT", "EXIST", "EXTRA", "FAITH", "FALSE", "FAULT", "FIBER", "FIELD", "FIFTH",
+            "FIFTY", "FIGHT", "FINAL", "FIRST", "FIXED", "FLASH", "FLEET", "FLOOR", "FLUID", "FOCUS",
+            "FORCE", "FORTH", "FORTY", "FORUM", "FOUND", "FRAME", "FRANK", "FRAUD", "FRESH", "FRONT",
+            "FRUIT", "FULLY", "FUNNY", "GIANT", "GIVEN", "GLASS", "GLOBE", "GOING", "GRACE", "GRADE",
+            "GRAND", "GRANT", "GRASS", "GREAT", "GREEN", "GROSS", "GROUP", "GROWN", "GUARD", "GUESS",
+            "GUEST", "GUIDE", "HAPPY", "HARRY", "HEART", "HEAVY", "HENCE", "HENRY", "HORSE", "HOTEL",
+            "HOUSE", "HUMAN", "IDEAL", "IMAGE", "INDEX", "INNER", "INPUT", "ISSUE", "JAPAN", "JIMMY",
+            "JOINT", "JONES", "JUDGE", "KNOWN", "LABEL", "LARGE", "LASER", "LATER", "LAUGH", "LAYER",
+            "LEARN", "LEASE", "LEAST", "LEAVE", "LEGAL", "LEVEL", "LEWIS", "LIGHT", "LIMIT", "LINKS",
+            "LIVES", "LOCAL", "LOGIC", "LOOSE", "LOWER", "LUCKY", "LUNCH", "LYING", "MAGIC", "MAJOR",
+            "MAKER", "MARCH", "MARIA", "MATCH", "MAYBE", "MAYOR", "MEANT", "MEDIA", "METAL", "MIGHT",
+            "MINOR", "MINUS", "MIXED", "MODEL", "MONEY", "MONTH", "MORAL", "MOTOR", "MOUNT", "MOUSE",
+            "MOUTH", "MOVIE", "MUSIC", "NEEDS", "NEVER", "NEWLY", "NIGHT", "NOISE", "NORTH", "NOTED",
+            "NOVEL", "NURSE", "OCCUR", "OCEAN", "OFFER", "OFTEN", "ORDER", "OTHER", "OUGHT", "PAINT",
+            "PANEL", "PAPER", "PARTY", "PEACE", "PETER", "PHASE", "PHONE", "PHOTO", "PIECE", "PILOT",
+            "PITCH", "PLACE", "PLAIN", "PLANE", "PLANT", "PLATE", "POINT", "POUND", "POWER", "PRESS",
+            "PRICE", "PRIDE", "PRIME", "PRINT", "PRIOR", "PRIZE", "PROOF", "PROUD", "PROVE", "QUEEN",
+            "QUICK", "QUIET", "QUITE", "RADIO", "RAISE", "RANGE", "RAPID", "RATIO", "REACH", "READY",
+            "REFER", "RIGHT", "RIVAL", "RIVER", "ROBIN", "ROGER", "ROMAN", "ROUGH", "ROUND", "ROUTE",
+            "ROYAL", "RURAL", "SCALE", "SCENE", "SCOPE", "SCORE", "SENSE", "SERVE", "SEVEN", "SHALL",
+            "SHAPE", "SHARE", "SHARP", "SHEET", "SHELF", "SHELL", "SHIFT", "SHIRT", "SHOCK", "SHOOT",
+            "SHORT", "SHOWN", "SIGHT", "SINCE", "SIXTH", "SIXTY", "SIZED", "SKILL", "SLEEP", "SLIDE",
+            "SMALL", "SMART", "SMILE", "SMITH", "SMOKE", "SOLID", "SOLVE", "SORRY", "SOUND", "SOUTH",
+            "SPACE", "SPARE", "SPEAK", "SPEED", "SPEND", "SPENT", "SPLIT", "SPOKE", "SPORT", "STAFF",
+            "STAGE", "STAKE", "STAND", "START", "STATE", "STEAM", "STEEL", "STICK", "STILL", "STOCK",
+            "STONE", "STOOD", "STORE", "STORM", "STORY", "STRIP", "STUCK", "STUDY", "STUFF", "STYLE",
+            "SUGAR", "SUITE", "SUPER", "SWEET", "TABLE", "TAKEN", "TASTE", "TAXES", "TEACH", "TEETH",
+            "TERRY", "TEXAS", "THANK", "THEFT", "THEIR", "THEME", "THERE", "THESE", "THICK", "THING",
+            "THINK", "THIRD", "THOSE", "THREE", "THREW", "THROW", "TIGHT", "TIMES", "TIRED", "TITLE",
+            "TODAY", "TOPIC", "TOTAL", "TOUCH", "TOUGH", "TOWER", "TRACK", "TRADE", "TRAIN", "TREAT",
+            "TREND", "TRIAL", "TRIED", "TRIES", "TRUCK", "TRULY", "TRUST", "TRUTH", "TWICE", "UNDER",
+            "UNDUE", "UNION", "UNITY", "UNTIL", "UPPER", "UPSET", "URBAN", "USAGE", "USUAL", "VALID",
+            "VALUE", "VIDEO", "VIRUS", "VISIT", "VITAL", "VOICE", "WASTE", "WATCH", "WATER", "WHEEL",
+            "WHERE", "WHICH", "WHILE", "WHITE", "WHOLE", "WHOSE", "WOMAN", "WOMEN", "WORLD", "WORRY",
+            "WORSE", "WORST", "WORTH", "WOULD", "WOUND", "WRITE", "WRONG", "WROTE", "YIELD", "YOUNG",
+            "YOUTH"
+        ].filter(word => word.length === 5).map(w => w.toUpperCase());
+
+        // Set containing thousands of valid 5-letter English words (populated via API + Fallback)
+        let VALID_WORDS_SET = new Set(FALLBACK_WORDS);
+        let VALID_WORDS = [...VALID_WORDS_SET];
+        let TARGET_WORDS = [...FALLBACK_WORDS];
+
+        /**
+         * Fetch thousands of 5-letter English words from free GitHub CDN wordlists
+         */
+        async function fetchEnglishDictionary() {
+            const API_URLS = [
+                // Source 1: Classic 5-letter Wordle valid guess list (~12,900+ words)
+                'https://raw.githubusercontent.com/tabatkins/wordle-list/main/words',
+                // Source 2: Stanford GraphBase 5-letter English words
+                'https://raw.githubusercontent.com/charlesreid1/five-letter-words/master/sgb-words.txt'
+            ];
+
+            let loadedCount = 0;
+
+            for (const url of API_URLS) {
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) continue;
+                    
+                    const text = await response.text();
+                    const words = text.split(/\r?\n/)
+                        .map(w => w.trim().toUpperCase())
+                        .filter(w => /^[A-Z]{5}$/.test(w));
+
+                    if (words.length > 0) {
+                        words.forEach(w => VALID_WORDS_SET.add(w));
+                        loadedCount = VALID_WORDS_SET.size;
+                        break;
+                    }
+                } catch (err) {
+                    console.warn(`Failed to load dictionary from ${url}:`, err);
+                }
+            }
+
+            VALID_WORDS = [...VALID_WORDS_SET];
+            
+            if (loadedCount > FALLBACK_WORDS.length) {
+                console.log(`Successfully loaded ${VALID_WORDS.length} 5-letter English words.`);
+                // Keep secretWord chosen from common English words (TARGET_WORDS) so answers remain fair & recognizable
+                if (currentRow === 0 && currentTile === 0 && !isGameOver) {
+                    secretWord = TARGET_WORDS[Math.floor(Math.random() * TARGET_WORDS.length)];
+                }
+            }
+        }
+
+        // Konstanta & Variabel State Permainan
+        const WORD_LENGTH = 5;
+        const MAX_GUESSES = 6;
+
+        let secretWord = '';
+        let currentRow = 0;
+        let currentTile = 0;
+        let guesses = [];
+        let isGameOver = false;
+        let isAnimating = false;
+        let activeTimers = [];
+
+        function clearAllTimers() {
+            activeTimers.forEach(id => clearTimeout(id));
+            activeTimers = [];
+        }
+
+        // Statistik Permainan (disimpan di localStorage)
+        let stats = JSON.parse(localStorage.getItem('wordle_en_stats')) || {
+            played: 0,
+            wins: 0,
+            streak: 0,
+            maxStreak: 0
+        };
+
+        // Efek Suara Sintetis menggunakan Web Audio API (tanpa file eksternal)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const sfx = {
+            playTone(freq, type, duration, delay = 0) {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(audioCtx.currentTime + delay);
+                osc.stop(audioCtx.currentTime + delay + duration);
+            },
+            tap() { this.playTone(420, 'sine', 0.05); },
+            delete() { this.playTone(260, 'sine', 0.06); },
+            error() { this.playTone(160, 'sawtooth', 0.18); },
+            flip(i) { this.playTone(320 + (i * 45), 'triangle', 0.08); },
+            win() {
+                [523.25, 659.25, 783.99, 1046.50].forEach((freq, idx) => {
+                    this.playTone(freq, 'sine', 0.25, idx * 0.1);
+                });
+            }
+        };
+
+        /**
+         * Inisialisasi atau Reset Papan Permainan
+         */
+        function initGame() {
+            clearAllTimers();
+            secretWord = TARGET_WORDS[Math.floor(Math.random() * TARGET_WORDS.length)];
+            currentRow = 0;
+            currentTile = 0;
+            guesses = Array.from({ length: MAX_GUESSES }, () => Array(WORD_LENGTH).fill(''));
+            isGameOver = false;
+            isAnimating = false;
+
+            // Buat ulang papan kotak 6x5
+            const board = document.getElementById('board');
+            board.innerHTML = '';
+            for (let r = 0; r < MAX_GUESSES; r++) {
+                const rowEl = document.createElement('div');
+                rowEl.className = 'row';
+                rowEl.id = `row-${r}`;
+                for (let c = 0; c < WORD_LENGTH; c++) {
+                    const tileEl = document.createElement('div');
+                    tileEl.className = 'tile';
+                    tileEl.id = `tile-${r}-${c}`;
+                    rowEl.appendChild(tileEl);
+                }
+                board.appendChild(rowEl);
+            }
+
+            // Reset warna tombol keyboard virtual
+            document.querySelectorAll('.key').forEach(key => {
+                key.removeAttribute('data-state');
+            });
+
+            // Sembunyikan banner hasil akhir
+            document.getElementById('result-banner').style.display = 'none';
+            document.getElementById('stats-modal-title').textContent = 'Statistics';
+        }
+
+        /**
+         * Menampilkan Notifikasi Toast Sementara
+         */
+        let toastTimeout = null;
+        let toastRemoveTimeout = null;
+
+        function showToast(message, duration = 1800) {
+            const container = document.getElementById('toast-container');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            if (toastRemoveTimeout) clearTimeout(toastRemoveTimeout);
+            container.innerHTML = '';
+
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('fade-out');
+                toastRemoveTimeout = setTimeout(() => toast.remove(), 250);
+            }, duration);
+        }
+
+        /**
+         * Menangani Input Huruf, Hapus, dan Enter
+         */
+        function handleInput(key) {
+            if (isGameOver || isAnimating) return;
+
+            if (key === 'BACKSPACE' || key === 'DELETE') {
+                if (currentTile > 0) {
+                    currentTile--;
+                    guesses[currentRow][currentTile] = '';
+                    const tile = document.getElementById(`tile-${currentRow}-${currentTile}`);
+                    if (tile) {
+                        tile.textContent = '';
+                        tile.removeAttribute('data-state');
+                    }
+                    sfx.delete();
+                }
+                return;
+            }
+
+            if (key === 'ENTER') {
+                if (currentTile < WORD_LENGTH) {
+                    const rowEl = document.getElementById(`row-${currentRow}`);
+                    if (rowEl) {
+                        rowEl.classList.remove('shake');
+                        void rowEl.offsetWidth;
+                        rowEl.classList.add('shake');
+                    }
+                    sfx.error();
+                    showToast('Not enough letters');
+                    return;
+                }
+                evaluateRow();
+                return;
+            }
+
+            if (/^[A-Z]$/.test(key) && currentTile < WORD_LENGTH) {
+                guesses[currentRow][currentTile] = key;
+                const tile = document.getElementById(`tile-${currentRow}-${currentTile}`);
+                if (tile) {
+                    tile.textContent = key;
+                    tile.setAttribute('data-state', 'active');
+                }
+                currentTile++;
+                sfx.tap();
+            }
+        }
+
+        /**
+         * Mengevaluasi Tebakan Satu Baris
+         */
+        function evaluateRow() {
+            const guessWord = guesses[currentRow].join('');
+
+            if (!VALID_WORDS_SET.has(guessWord)) {
+                const rowEl = document.getElementById(`row-${currentRow}`);
+                if (rowEl) {
+                    rowEl.classList.remove('shake');
+                    void rowEl.offsetWidth;
+                    rowEl.classList.add('shake');
+                }
+                sfx.error();
+                showToast('Not in word list');
+                return;
+            }
+
+            isAnimating = true;
+            const rowIndex = currentRow;
+            const rowTiles = [];
+            for (let i = 0; i < WORD_LENGTH; i++) {
+                rowTiles.push(document.getElementById(`tile-${rowIndex}-${i}`));
+            }
+
+            // Hitung frekuensi huruf pada kata rahasia
+            const secretChars = secretWord.split('');
+            const guessChars = guessWord.split('');
+            const states = Array(WORD_LENGTH).fill('absent');
+            const charCount = {};
+
+            secretChars.forEach(ch => {
+                charCount[ch] = (charCount[ch] || 0) + 1;
+            });
+
+            // Tahap 1: Cek huruf yang posisinya tepat (correct / hijau)
+            for (let i = 0; i < WORD_LENGTH; i++) {
+                if (guessChars[i] === secretChars[i]) {
+                    states[i] = 'correct';
+                    charCount[guessChars[i]]--;
+                }
+            }
+
+            // Tahap 2: Cek huruf yang ada tapi posisinya salah (present / kuning)
+            for (let i = 0; i < WORD_LENGTH; i++) {
+                if (states[i] !== 'correct' && charCount[guessChars[i]] > 0) {
+                    states[i] = 'present';
+                    charCount[guessChars[i]]--;
+                }
+            }
+
+            // Animasi flip tiap kotak secara berurutan
+            rowTiles.forEach((tile, idx) => {
+                const flipTimer = setTimeout(() => {
+                    if (!tile) return;
+                    tile.classList.add('flip');
+                    sfx.flip(idx);
+
+                    const stateTimer = setTimeout(() => {
+                        tile.setAttribute('data-state', states[idx]);
+                        updateKeyboardState(guessChars[idx], states[idx]);
+                    }, 250);
+                    activeTimers.push(stateTimer);
+                }, idx * 250);
+                activeTimers.push(flipTimer);
+            });
+
+            // Setelah seluruh animasi flip selesai
+            const finishTimer = setTimeout(() => {
+                isAnimating = false;
+
+                if (guessWord === secretWord) {
+                    handleWin(rowTiles);
+                } else if (rowIndex === MAX_GUESSES - 1) {
+                    handleLoss();
+                } else {
+                    currentRow++;
+                    currentTile = 0;
+                }
+            }, WORD_LENGTH * 250 + 300);
+            activeTimers.push(finishTimer);
+        }
+
+        /**
+         * Memperbarui Warna Tombol Keyboard Virtual
+         */
+        function updateKeyboardState(letter, newState) {
+            const keyBtn = document.querySelector(`.key[data-key="${letter}"]`);
+            if (!keyBtn) return;
+
+            const priority = { correct: 3, present: 2, absent: 1 };
+            const currentState = keyBtn.getAttribute('data-state');
+            const currentPriority = priority[currentState] || 0;
+
+            if (priority[newState] > currentPriority) {
+                keyBtn.setAttribute('data-state', newState);
+            }
+        }
+
+        /**
+         * Menangani Kemenangan Pemain
+         */
+        function handleWin(rowTiles) {
+            isGameOver = true;
+            sfx.win();
+
+            const praise = ['Genius!', 'Magnificent!', 'Impressive!', 'Splendid!', 'Great!', 'Phew!'];
+            showToast(praise[currentRow] || 'You Win!', 2200);
+
+            rowTiles.forEach((tile, idx) => {
+                const bounceTimer = setTimeout(() => {
+                    if (tile) tile.classList.add('bounce');
+                }, idx * 100);
+                activeTimers.push(bounceTimer);
+            });
+
+            stats.played++;
+            stats.wins++;
+            stats.streak++;
+            if (stats.streak > stats.maxStreak) stats.maxStreak = stats.streak;
+            saveAndRenderStats();
+
+            const modalTimer = setTimeout(() => {
+                document.getElementById('stats-modal-title').textContent = 'Congratulations!';
+                document.getElementById('result-message').textContent = `Solved in ${currentRow + 1} ${currentRow === 0 ? 'try' : 'tries'}!`;
+                document.getElementById('result-message').style.color = '#6aaa64';
+                document.getElementById('secret-word-reveal').textContent = secretWord;
+                document.getElementById('result-banner').style.display = 'block';
+                openModal('modal-stats');
+            }, 1300);
+            activeTimers.push(modalTimer);
+        }
+
+        /**
+         * Menangani Kekalahan Pemain
+         */
+        function handleLoss() {
+            isGameOver = true;
+            sfx.error();
+
+            stats.played++;
+            stats.streak = 0;
+            saveAndRenderStats();
+
+            const modalTimer = setTimeout(() => {
+                document.getElementById('stats-modal-title').textContent = 'Out of Tries';
+                document.getElementById('result-message').textContent = 'Better luck next time!';
+                document.getElementById('result-message').style.color = '#ef4444';
+                document.getElementById('secret-word-reveal').textContent = secretWord;
+                document.getElementById('result-banner').style.display = 'block';
+                openModal('modal-stats');
+            }, 600);
+            activeTimers.push(modalTimer);
+        }
+
+        /**
+         * Menyimpan dan Menampilkan Statistik ke UI
+         */
+        function saveAndRenderStats() {
+            localStorage.setItem('wordle_en_stats', JSON.stringify(stats));
+            document.getElementById('stat-played').textContent = stats.played;
+            const winPct = stats.played > 0 ? Math.round((stats.wins / stats.played) * 100) : 0;
+            document.getElementById('stat-win-pct').textContent = `${winPct}%`;
+            document.getElementById('stat-streak').textContent = stats.streak;
+            document.getElementById('stat-max-streak').textContent = stats.maxStreak;
+        }
+
+        /**
+         * Kontrol Modal Dialog
+         */
+        function openModal(id) {
+            document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('open'));
+            const modal = document.getElementById(id);
+            if (modal) modal.classList.add('open');
+        }
+
+        function closeModal(id) {
+            const modal = document.getElementById(id);
+            if (modal) modal.classList.remove('open');
+        }
+
+        // Event Listener Keyboard Fisik
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+            const anyModalOpen = document.querySelector('.modal-overlay.open');
+            if (anyModalOpen) {
+                if (e.key === 'Escape') {
+                    closeModal(anyModalOpen.id);
+                }
+                return;
+            }
+
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                handleInput('ENTER');
+            } else if (e.key === 'Backspace') {
+                e.preventDefault();
+                handleInput('BACKSPACE');
+            } else if (/^[a-zA-Z]$/.test(e.key)) {
+                handleInput(e.key.toUpperCase());
+            }
+        });
+
+        // Event Listener Keyboard Virtual
+        document.querySelectorAll('.key').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.currentTarget.blur();
+                handleInput(btn.getAttribute('data-key'));
+            });
+        });
+
+        // Event Listener Tombol Header
+        document.getElementById('btn-help').addEventListener('click', (e) => {
+            e.currentTarget.blur();
+            openModal('modal-help');
+        });
+
+        document.getElementById('btn-reveal').addEventListener('click', (e) => {
+            e.currentTarget.blur();
+            if (!secretWord) return;
+            sfx.tap();
+            showToast(`Answer: ${secretWord}`, 3000);
+        });
+
+        document.getElementById('btn-stats').addEventListener('click', (e) => {
+            e.currentTarget.blur();
+            saveAndRenderStats();
+            openModal('modal-stats');
+        });
+
+        document.getElementById('btn-restart-header').addEventListener('click', (e) => {
+            e.currentTarget.blur();
+            closeModal('modal-stats');
+            closeModal('modal-help');
+            initGame();
+            showToast('New word started!');
+        });
+
+        document.getElementById('btn-play-again').addEventListener('click', (e) => {
+            e.currentTarget.blur();
+            closeModal('modal-stats');
+            closeModal('modal-help');
+            initGame();
+            showToast('New word started!');
+        });
+
+        document.querySelectorAll('.close-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                closeModal(btn.getAttribute('data-close'));
+            });
+        });
+
+        document.querySelectorAll('.modal-overlay').forEach(overlay => {
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay) closeModal(overlay.id);
+            });
+        });
+
+        // Mulai Permainan Saat Halaman Dimuat
+        saveAndRenderStats();
+        initGame();
+        fetchEnglishDictionary();
+    </script>
+</body>
+</html>

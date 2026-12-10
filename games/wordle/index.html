@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wordle — Hacera Playground</title>
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <link rel="stylesheet" href="/games/wordle/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-left">
+        <a class="btn btn-soft btn-sm" href="/">← Hacera Playground</a>
+        <span class="font-display game-nav-title">Wordle</span>
+        <span class="pill pill-amber made-by">✨ Made by Surya</span>
+      </div>
+      <div class="header-actions">
+        <button id="rulesBtn" class="btn btn-soft btn-sm" type="button">📖 Aturan</button>
+        <button id="statsBtn" class="btn btn-soft btn-sm" type="button">📊 Statistik</button>
+        <button id="revealBtn" class="btn btn-soft btn-sm" type="button">👁️ Jawaban</button>
+        <button id="restartBtn" class="btn btn-soft btn-sm" type="button">🔄 Kata Baru</button>
+        <button id="soundToggle" class="btn btn-soft btn-sm" type="button">🔊 Suara Aktif</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toastContainer"></div>
+
+  <main class="container wordle-layout">
+    <div id="board"></div>
+
+    <section id="keyboard">
+      <div class="keyboard-row">
+        <button class="key" data-key="Q">Q</button><button class="key" data-key="W">W</button><button class="key" data-key="E">E</button><button class="key" data-key="R">R</button><button class="key" data-key="T">T</button><button class="key" data-key="Y">Y</button><button class="key" data-key="U">U</button><button class="key" data-key="I">I</button><button class="key" data-key="O">O</button><button class="key" data-key="P">P</button>
+      </div>
+      <div class="keyboard-row">
+        <button class="key" data-key="A">A</button><button class="key" data-key="S">S</button><button class="key" data-key="D">D</button><button class="key" data-key="F">F</button><button class="key" data-key="G">G</button><button class="key" data-key="H">H</button><button class="key" data-key="J">J</button><button class="key" data-key="K">K</button><button class="key" data-key="L">L</button>
+      </div>
+      <div class="keyboard-row">
+        <button class="key wide" data-key="ENTER">ENTER</button><button class="key" data-key="Z">Z</button><button class="key" data-key="X">X</button><button class="key" data-key="C">C</button><button class="key" data-key="V">V</button><button class="key" data-key="B">B</button><button class="key" data-key="N">N</button><button class="key" data-key="M">M</button><button class="key wide" data-key="BACKSPACE" aria-label="Hapus">⌫</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-overlay" id="modalHelp">
+    <div class="card modal-content">
+      <div class="modal-header">
+        <h2>Cara Bermain</h2>
+        <button class="close-btn" data-close="modalHelp" aria-label="Tutup">&times;</button>
+      </div>
+      <p>Tebak kata rahasia 5 huruf (bahasa Inggris) dalam <strong>6 kesempatan</strong>. Warna kotak menunjukkan seberapa dekat tebakanmu.</p>
+      <div class="example-row"><div class="example-tile" data-state="correct">W</div><div class="example-tile">E</div><div class="example-tile">A</div><div class="example-tile">R</div><div class="example-tile">Y</div></div>
+      <p><strong>W</strong> ada di kata dan posisinya benar.</p>
+      <div class="example-row"><div class="example-tile">P</div><div class="example-tile" data-state="present">I</div><div class="example-tile">L</div><div class="example-tile">L</div><div class="example-tile">S</div></div>
+      <p><strong>I</strong> ada di kata tapi posisinya salah.</p>
+      <div class="example-row"><div class="example-tile">V</div><div class="example-tile">A</div><div class="example-tile">G</div><div class="example-tile" data-state="absent">U</div><div class="example-tile">E</div></div>
+      <p><strong>U</strong> tidak ada di kata.</p>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modalStats">
+    <div class="card modal-content">
+      <div class="modal-header">
+        <h2 id="statsTitle">Statistik</h2>
+        <button class="close-btn" data-close="modalStats" aria-label="Tutup">&times;</button>
+      </div>
+      <div id="resultBanner" class="hidden">
+        <p id="resultMessage" class="result-message"></p>
+        <p class="muted">Kata rahasia: <strong id="secretReveal"></strong></p>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-value" id="statPlayed">0</div><div class="stat-label">Main</div></div>
+        <div class="stat-box"><div class="stat-value" id="statWinPct">0%</div><div class="stat-label">Menang</div></div>
+        <div class="stat-box"><div class="stat-value" id="statStreak">0</div><div class="stat-label">Beruntun</div></div>
+        <div class="stat-box"><div class="stat-value" id="statMaxStreak">0</div><div class="stat-label">Terbaik</div></div>
+      </div>
+      <button class="btn btn-mint" id="playAgainBtn" type="button" style="width:100%">Main Kata Baru</button>
+    </div>
+  </div>
+
+  <script type="module" src="/games/wordle/game.js"></script>
+</body>
+</html>
