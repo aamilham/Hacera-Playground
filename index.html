@@ -135,6 +135,16 @@
       font-weight: 600;
     }
 
+    .game-cover {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      object-position: top;
+      border-radius: 14px;
+      border: 2px solid var(--border-soft);
+      margin-bottom: 12px;
+    }
+
     .game-meta {
       margin-top: 12px;
       font-size: 0.84rem;
@@ -198,7 +208,7 @@
 
     <div class="section-head">
       <h2>🎮 Pilih Permainan</h2>
-      <span class="pill pill-muted">1 Tersedia • 3 Segera Hadir</span>
+      <span class="pill pill-muted">3 Tersedia • 3 Segera Hadir</span>
     </div>
 
     <section class="games-grid">
@@ -217,6 +227,44 @@
           <div class="game-meta">Strategi Papan • Lokal / Bot AI / Online Room</div>
         </div>
         <a id="playPerangTitikBtn" class="btn btn-primary" href="/games/perang-titik/">
+          Main Sekarang →
+        </a>
+      </article>
+
+      <article class="card game-card playable">
+        <div>
+          <img class="game-cover" src="/covers/tebak-pemain.png" alt="Tebak Pemain" loading="lazy" />
+          <div class="game-top">
+            <span class="pill pill-green">● Siap Dimainkan</span>
+            <span class="pill pill-sky">Online Room</span>
+          </div>
+          <h3>Tebak Pemain</h3>
+          <p>
+            Clue demi clue, tebak pesepak bola! Makin cepat benar, makin besar poinnya.
+          </p>
+          <div class="game-meta">Tebakan Bola • Online Room</div>
+          <span class="pill pill-amber">✨ Made by Khalid</span>
+        </div>
+        <a class="btn btn-primary" href="https://tebak-pemain.palung.workers.dev/" target="_blank" rel="noopener">
+          Main Sekarang →
+        </a>
+      </article>
+
+      <article class="card game-card playable">
+        <div>
+          <img class="game-cover" src="/covers/palung.png" alt="Palung" loading="lazy" />
+          <div class="game-top">
+            <span class="pill pill-green">● Siap Dimainkan</span>
+            <span class="pill pill-sky">Maks 10 Pemain</span>
+          </div>
+          <h3>Palung</h3>
+          <p>
+            Jawaban yang makin langka tenggelam makin dalam! Selami bareng teman lewat Room.
+          </p>
+          <div class="game-meta">Pixel Quiz • Online Room</div>
+          <span class="pill pill-amber">✨ Made by Khalid</span>
+        </div>
+        <a class="btn btn-primary" href="https://palung.palung.workers.dev/" target="_blank" rel="noopener">
           Main Sekarang →
         </a>
       </article>
