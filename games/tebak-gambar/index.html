@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tebak Gambar Kilat — Hacera Playground</title>
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <link rel="stylesheet" href="/games/tebak-gambar/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-left">
+        <a class="btn btn-soft btn-sm" href="/">← Hacera Playground</a>
+        <span class="font-display game-nav-title">Tebak Gambar Kilat</span>
+        <span id="roomBadge" class="pill pill-sky hidden"></span>
+      </div>
+      <div class="header-actions">
+        <button id="soundToggle" class="btn btn-soft btn-sm" type="button">🔊 Suara Aktif</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container tg-layout">
+    <!-- Masuk / buat room -->
+    <section id="joinView" class="card tg-card">
+      <h2>Mabar Tebak Gambar</h2>
+      <p class="muted">2–6 pemain. Buat room baru atau masukkan kode dari temanmu.</p>
+      <label class="field"><span>Nama Kamu</span>
+        <input id="nameInput" class="input" type="text" maxlength="18" placeholder="Misal: Aam" />
+      </label>
+      <label class="field"><span>Kode Room</span>
+        <div class="inline-row">
+          <input id="codeInput" class="input" type="text" maxlength="8" placeholder="MISAL: K7P4M2" />
+          <button id="joinBtn" class="btn btn-sky" type="button">Gabung</button>
+        </div>
+      </label>
+      <div id="joinError" class="alert-error hidden"></div>
+      <button id="createBtn" class="btn btn-primary" type="button">✨ Buat Room Baru</button>
+    </section>
+
+    <!-- Lobby -->
+    <section id="lobbyView" class="card tg-card hidden">
+      <div class="lobby-head">
+        <div>Kode Room: <strong id="lobbyCode" class="room-code">------</strong></div>
+        <div class="inline-row">
+          <button id="copyBtn" class="btn btn-soft btn-sm" type="button">📋 Salin Link</button>
+          <button id="leaveBtn" class="btn btn-soft btn-sm" type="button">🚪 Keluar</button>
+        </div>
+      </div>
+      <div id="lobbyPlayers" class="chip-list"></div>
+
+      <div class="settings">
+        <label class="field"><span>Jumlah Ronde</span>
+          <select id="roundsSelect" class="input"></select>
+        </label>
+        <label class="field"><span>Durasi Menggambar</span>
+          <select id="secondsSelect" class="input"></select>
+        </label>
+      </div>
+      <p id="settingsNote" class="muted"></p>
+
+      <div id="lobbyError" class="alert-error hidden"></div>
+      <button id="startBtn" class="btn btn-mint hidden" type="button">🚀 Mulai Permainan</button>
+      <span id="waitNote" class="pill pill-amber hidden">Menunggu host memulai permainan...</span>
+    </section>
+
+    <!-- Permainan -->
+    <section id="gameView" class="tg-game hidden">
+      <div class="card tg-stage">
+        <div class="tg-top">
+          <span id="roundInfo" class="pill pill-sky"></span>
+          <div id="wordDisplay" class="word-display"></div>
+          <span id="timer" class="pill pill-amber">0</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="canvas" width="800" height="600"></canvas>
+          <div id="overlay" class="overlay hidden"></div>
+        </div>
+        <div id="tools" class="tools hidden">
+          <div id="colors" class="colors"></div>
+          <div id="sizes" class="sizes"></div>
+          <button id="clearBtn" class="btn btn-soft btn-sm" type="button">🗑️ Bersihkan</button>
+        </div>
+      </div>
+
+      <aside class="tg-side">
+        <div class="card side-box"><h3>Skor</h3><ul id="scoreList" class="score-list"></ul></div>
+        <div class="card side-box chat-box">
+          <h3>Tebakan</h3>
+          <ul id="chatList" class="chat-list"></ul>
+          <form id="guessForm" class="inline-row">
+            <input id="guessInput" class="input" type="text" maxlength="40" autocomplete="off" placeholder="Ketik tebakanmu..." />
+            <button class="btn btn-primary btn-sm" type="submit">Kirim</button>
+          </form>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <div id="overModal" class="modal-backdrop hidden">
+    <div class="card modal-box">
+      <div class="crown">🏆</div>
+      <h2>Permainan Selesai!</h2>
+      <ol id="finalList" class="score-list"></ol>
+      <div class="inline-row">
+        <button id="againBtn" class="btn btn-primary" type="button">🔄 Main Lagi</button>
+        <a class="btn btn-soft" href="/">← Hacera Playground</a>
+      </div>
+      <span id="againNote" class="pill pill-amber hidden">Menunggu host...</span>
+    </div>
+  </div>
+
+  <script type="module" src="/games/tebak-gambar/game.js"></script>
+</body>
+</html>

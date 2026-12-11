@@ -11,6 +11,21 @@ import {
   applyRoomPlayerMove,
   applyNextRoomBotMove
 } from './room-logic.js';
+import {
+  createGambarRoom,
+  joinGambar,
+  leaveGambar,
+  setSettings,
+  startGambar,
+  backToLobby as gambarBackToLobby,
+  chooseWord,
+  applyStroke,
+  clearStrokes,
+  guess,
+  tick as gambarTick,
+  nextDeadline,
+  viewFor
+} from './gambar-logic.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -54,7 +69,8 @@ export default {
       const roomCode = generateRoomCode(6);
       const id = env.GAME_ROOMS.idFromName(roomCode);
       const stub = env.GAME_ROOMS.get(id);
-      await stub.fetch(`https://room.internal/init?code=${roomCode}`, { method: 'POST' });
+      const game = url.searchParams.get('game') === 'gambar' ? 'gambar' : '';
+      await stub.fetch(`https://room.internal/init?code=${roomCode}&game=${game}`, { method: 'POST' });
       console.log(JSON.stringify({ event: 'room_created', roomCode }));
       return jsonResponse({ roomCode }, 201);
     }
@@ -88,19 +104,22 @@ export class GameRoomDurableObject extends DurableObject {
     });
   }
 
-  loadRoom(fallbackCode = 'ROOM') {
+  loadRoom(fallbackCode = 'ROOM', game = '') {
+    if (this.room) return this.room;
     const rows = this.ctx.storage.sql
       .exec('SELECT code, payload FROM room_state WHERE id = 1')
       .toArray();
     if (rows.length > 0) {
-      return JSON.parse(rows[0].payload);
+      this.room = JSON.parse(rows[0].payload);
+      return this.room;
     }
-    const fresh = createInitialRoom(fallbackCode);
+    const fresh = game === 'gambar' ? createGambarRoom(fallbackCode) : createInitialRoom(fallbackCode);
     this.saveRoom(fresh);
     return fresh;
   }
 
   saveRoom(room) {
+    this.room = room;
     this.ctx.storage.sql.exec(
       `INSERT INTO room_state (id, code, payload) VALUES (1, ?, ?)
        ON CONFLICT(id) DO UPDATE SET code = excluded.code, payload = excluded.payload`,
@@ -133,7 +152,7 @@ export class GameRoomDurableObject extends DurableObject {
 
     if (url.pathname === '/init' && request.method === 'POST') {
       const code = (url.searchParams.get('code') || 'ROOM').toUpperCase();
-      const room = this.loadRoom(code);
+      const room = this.loadRoom(code, url.searchParams.get('game') || '');
       if (room.code !== code) {
         room.code = code;
         this.saveRoom(room);
@@ -151,7 +170,8 @@ export class GameRoomDurableObject extends DurableObject {
     }
 
     const room = this.loadRoom(roomCode);
-    const joined = joinRoomPlayer(room, playerId, playerName);
+    const isGambar = room.game === 'gambar';
+    const joined = isGambar ? joinGambar(room, playerId, playerName) : joinRoomPlayer(room, playerId, playerName);
     if (!joined.ok) {
       return jsonResponse({ error: joined.error }, 409);
     }
@@ -166,7 +186,12 @@ export class GameRoomDurableObject extends DurableObject {
     server.serializeAttachment({ playerId });
     console.log(JSON.stringify({ event: 'player_joined', roomCode: room.code, playerId, playerName, totalPlayers: room.players.length }));
 
-    this.broadcast({ type: 'room_state', room });
+    if (isGambar) {
+      this.commitGambar(room);
+      this.sendTo(server, { type: 'strokes', strokes: room.strokes }); // setelah room_state agar tidak terhapus klien
+    } else {
+      this.broadcast({ type: 'room_state', room });
+    }
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -189,6 +214,7 @@ export class GameRoomDurableObject extends DurableObject {
     }
 
     const room = this.loadRoom();
+    if (room.game === 'gambar') return this.gambarMessage(ws, room, playerId, data);
 
     switch (data.type) {
       case 'add_bot': {
@@ -288,11 +314,79 @@ export class GameRoomDurableObject extends DurableObject {
     }
   }
 
+  // ---- Tebak Gambar Kilat ----
+  broadcastGambar(room) {
+    const now = Date.now();
+    for (const client of this.ctx.getWebSockets()) {
+      const pid = client.deserializeAttachment()?.playerId;
+      this.sendTo(client, { type: 'room_state', room: viewFor(room, pid, now) });
+    }
+  }
+
+  scheduleAlarm(room) {
+    const at = nextDeadline(room);
+    if (at) return this.ctx.storage.setAlarm(Math.max(at, Date.now() + 1));
+    return this.ctx.storage.deleteAlarm();
+  }
+
+  commitGambar(room) {
+    this.saveRoom(room);
+    this.broadcastGambar(room);
+    return this.scheduleAlarm(room);
+  }
+
+  async gambarMessage(ws, room, playerId, data) {
+    const now = Date.now();
+    const done = (res) => (res.ok ? this.commitGambar(room) : this.sendTo(ws, { type: 'error', message: res.error || 'Aksi ditolak.' }));
+
+    switch (data.type) {
+      case 'set_settings': return done(setSettings(room, playerId, data));
+      case 'start_game': return done(startGambar(room, playerId, now));
+      case 'back_to_lobby': return done(gambarBackToLobby(room, playerId));
+      case 'choose_word': return done(chooseWord(room, playerId, data.index, now));
+      case 'guess': return done(guess(room, playerId, data.text, now));
+      case 'leave': leaveGambar(room, playerId, now); return this.commitGambar(room);
+      case 'clear': {
+        if (!clearStrokes(room, playerId).ok) return;
+        this.saveRoom(room);
+        return this.broadcast({ type: 'clear' });
+      }
+      case 'stroke': {
+        const res = applyStroke(room, playerId, data);
+        if (!res.ok) return;
+        if (res.done) this.saveRoom(room); // simpan hanya di akhir coretan, bukan tiap potongan
+        const raw = JSON.stringify({ type: 'stroke', part: res.part });
+        for (const client of this.ctx.getWebSockets()) {
+          if (client !== ws) client.send(raw);
+        }
+        return;
+      }
+      default:
+        this.sendTo(ws, { type: 'error', message: 'Aksi tidak dikenal.' });
+    }
+  }
+
+  async alarm() {
+    const room = this.loadRoom();
+    if (room.game !== 'gambar') return;
+    if (gambarTick(room, Date.now())) {
+      this.saveRoom(room);
+      this.broadcastGambar(room);
+    }
+    await this.scheduleAlarm(room);
+  }
+
   async webSocketClose(ws) {
     const attachment = ws.deserializeAttachment() || {};
     if (!attachment.playerId) return;
 
     const room = this.loadRoom();
+    if (room.game === 'gambar') {
+      // Abaikan socket lama jika pemain sudah reconnect lewat socket baru.
+      if (this.ctx.getWebSockets(attachment.playerId).some((s) => s !== ws)) return;
+      leaveGambar(room, attachment.playerId, Date.now());
+      return this.commitGambar(room);
+    }
     disconnectRoomPlayer(room, attachment.playerId);
     this.saveRoom(room);
     console.log(JSON.stringify({ event: 'player_disconnected', roomCode: room.code, playerId: attachment.playerId }));

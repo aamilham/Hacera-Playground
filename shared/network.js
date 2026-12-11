@@ -13,8 +13,8 @@ export async function checkServerHealth(workerBaseUrl) {
   return res.json();
 }
 
-export async function createOnlineRoom(workerBaseUrl) {
-  const res = await fetch(`${workerBaseUrl}/api/rooms`, {
+export async function createOnlineRoom(workerBaseUrl, game = '') {
+  const res = await fetch(`${workerBaseUrl}/api/rooms${game ? `?game=${game}` : ''}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' }
   });
