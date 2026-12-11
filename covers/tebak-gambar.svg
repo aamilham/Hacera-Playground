@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E6F1FF"/><stop offset="1" stop-color="#FFF3DE"/></linearGradient></defs>
+<rect width="800" height="500" fill="url(#g)"/>
+<text x="400" y="85" text-anchor="middle" font-family="'Fredoka','Arial Rounded MT Bold',Arial,sans-serif" font-weight="700" font-size="56" fill="#3D312A" letter-spacing="3">TEBAK GAMBAR</text>
+<rect x="190" y="115" width="420" height="270" rx="24" fill="#fff" stroke="#DFC8AB" stroke-width="5"/>
+<circle cx="520" cy="185" r="30" fill="#FFC847" stroke="#D99C18" stroke-width="4"/>
+<path d="M280 330V270L340 225L400 270V330Z" fill="#FF7A70" stroke="#DF564C" stroke-width="5" stroke-linejoin="round"/>
+<path d="M265 275L340 210L415 275" fill="none" stroke="#3D312A" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="322" y="290" width="36" height="40" rx="6" fill="#5AA9FF"/>
+<path d="M210 345Q300 320 390 345T570 345" fill="none" stroke="#46C97D" stroke-width="9" stroke-linecap="round"/>
+<path d="M470 290q15-40 30 0t30 0" fill="none" stroke="#A78BFA" stroke-width="7" stroke-linecap="round"/>
+<g transform="rotate(35 610 330)"><rect x="560" y="315" width="130" height="30" rx="6" fill="#FFC847" stroke="#D99C18" stroke-width="4"/><path d="M560 315L530 330L560 345Z" fill="#FFE3B0" stroke="#D99C18" stroke-width="4" stroke-linejoin="round"/><path d="M540 326L530 330L540 334Z" fill="#3D312A"/></g>
+<text x="400" y="440" text-anchor="middle" font-family="'Fredoka','Arial Rounded MT Bold',Arial,sans-serif" font-weight="700" font-size="30" fill="#7C6B61" letter-spacing="10">R _ M _ H</text>
+<text x="400" y="475" text-anchor="middle" font-family="'Fredoka','Arial Rounded MT Bold',Arial,sans-serif" font-weight="700" font-size="22" fill="#7C6B61">Gambar cepat, tebak sebelum waktu habis!</text>
+</svg>
