@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyMove,
+  chooseBotMove,
+  createGameState,
+  isValidMove
+} from '../games/mancala/engine.js';
+
+test('initial board has 4 seeds in all 12 pits and 0 in both stores', () => {
+  const state = createGameState();
+  assert.deepEqual(state.board, [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0]);
+  assert.equal(state.currentTurn, 0);
+  assert.equal(state.status, 'playing');
+  assert.equal(state.winner, null);
+});
+
+test('validates turn ownership, pit bounds, and non-empty pits', () => {
+  const state = createGameState();
+  assert.equal(isValidMove(state, 0, 0), true);
+  assert.equal(isValidMove(state, 0, 5), true);
+  assert.equal(isValidMove(state, 0, 6), false); // store
+  assert.equal(isValidMove(state, 0, 7), false); // opponent pit
+  assert.equal(isValidMove(state, 1, 7), false); // not P1 turn
+
+  state.board[2] = 0;
+  assert.equal(isValidMove(state, 0, 2), false);
+});
+
+test('landing in own store grants an extra turn', () => {
+  const state = createGameState();
+  // Pit 2 has 4 seeds -> lands in 3, 4, 5, 6 (own store)
+  const res = applyMove(state, 0, 2);
+  assert.equal(res.ok, true);
+  assert.equal(res.extraTurn, true);
+  assert.equal(res.state.currentTurn, 0);
+  assert.deepEqual(res.sowPath, [3, 4, 5, 6]);
+  assert.equal(res.state.board[2], 0);
+  assert.equal(res.state.board[6], 1);
+});
+
+test('sowing skips opponent store when wrapping around', () => {
+  const state = createGameState();
+  state.board = [0, 1, 0, 0, 0, 9, 0, 1, 1, 1, 1, 1, 1, 0];
+  // P0 sows 9 seeds from pit 5 -> 6,7,8,9,10,11,12, (skip 13), 0, 1
+  const res = applyMove(state, 0, 5);
+  assert.equal(res.ok, true);
+  assert.equal(res.state.board[13], 0);
+  assert.equal(res.sowPath.includes(13), false);
+  assert.deepEqual(res.sowPath, [6, 7, 8, 9, 10, 11, 12, 0, 1]);
+  assert.equal(res.state.board[0], 1);
+  assert.equal(res.state.board[1], 2);
+  assert.equal(res.state.currentTurn, 1);
+});
+
+test('landing in own empty pit captures opposite pit seeds into store', () => {
+  const state = createGameState();
+  // P0 pit 0 has 2 seeds, pit 2 is empty, opposite pit 10 (12 - 2) has 5 seeds
+  state.board = [2, 1, 0, 1, 1, 1, 0, 1, 1, 1, 5, 1, 1, 0];
+  const res = applyMove(state, 0, 0);
+  assert.equal(res.ok, true);
+  assert.equal(res.captured, 6); // 1 landing seed + 5 opposite seeds
+  assert.equal(res.state.board[2], 0);
+  assert.equal(res.state.board[10], 0);
+  assert.equal(res.state.board[6], 6);
+  assert.equal(res.state.currentTurn, 1);
+});
+
+test('landing in own empty pit with empty opposite pit does not capture', () => {
+  const state = createGameState();
+  state.board = [2, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0];
+  const res = applyMove(state, 0, 0);
+  assert.equal(res.ok, true);
+  assert.equal(res.captured, 0);
+  assert.equal(res.state.board[2], 1);
+  assert.equal(res.state.board[6], 0);
+});
+
+test('emptying one side sweeps remaining seeds and ends game with winner', () => {
+  const state = createGameState();
+  // P0 only has 1 seed left at pit 5
+  state.board = [0, 0, 0, 0, 0, 1, 20, 2, 3, 1, 0, 2, 1, 10];
+  const res = applyMove(state, 0, 5);
+  assert.equal(res.ok, true);
+  assert.equal(res.swept, true);
+  assert.equal(res.state.status, 'finished');
+  assert.equal(res.state.board[6], 21);
+  assert.equal(res.state.board[13], 19); // 10 + (2+3+1+0+2+1 = 9)
+  assert.equal(res.state.winner, 0);
+  assert.deepEqual(res.state.board.slice(0, 6), [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(res.state.board.slice(7, 13), [0, 0, 0, 0, 0, 0]);
+});
+
+test('game detects draw when final stores are tied 24-24', () => {
+  const state = createGameState();
+  state.board = [0, 0, 0, 0, 0, 1, 23, 2, 2, 0, 0, 0, 0, 20];
+  const res = applyMove(state, 0, 5);
+  assert.equal(res.state.status, 'finished');
+  assert.equal(res.state.board[6], 24);
+  assert.equal(res.state.board[13], 24);
+  assert.equal(res.state.winner, 'draw');
+});
+
+test('bot chooses valid move and takes immediate winning capture', () => {
+  const state = createGameState();
+  state.currentTurn = 1;
+  // Bot (P1) has 1 seed at pit 7 -> lands in empty pit 8, capturing 10 seeds from pit 4 (12-8)
+  state.board = [1, 1, 1, 1, 10, 1, 10, 1, 0, 0, 0, 0, 2, 15];
+  const move = chooseBotMove(state, 1);
+  assert.equal(isValidMove(state, 1, move), true);
+  assert.equal(move, 7);
+});
