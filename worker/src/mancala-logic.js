@@ -1,7 +1,8 @@
 import {
   applyMove,
   chooseBotMove,
-  createGameState
+  createGameState,
+  normalizeSettings
 } from '../../games/mancala/engine.js';
 
 export const MAX_PLAYERS = 2;
@@ -13,6 +14,7 @@ export function createMancalaRoom(code) {
     status: 'lobby', // 'lobby' | 'playing'
     hostId: null,
     players: [],
+    settings: normalizeSettings(),
     gameState: null,
     updatedAt: Date.now()
   };
@@ -115,6 +117,18 @@ export function removeMancalaBot(room, requesterId) {
   return { ok: true, room };
 }
 
+export function setMancalaSettings(room, requesterId, rawSettings) {
+  if (room.hostId !== requesterId) {
+    return { ok: false, error: 'Hanya host yang dapat mengubah pengaturan.' };
+  }
+  if (room.status !== 'lobby') {
+    return { ok: false, error: 'Pengaturan hanya bisa diubah di lobby.' };
+  }
+  room.settings = normalizeSettings(rawSettings);
+  room.updatedAt = Date.now();
+  return { ok: true, room };
+}
+
 export function startMancalaGame(room, requesterId) {
   if (room.hostId !== requesterId) {
     return { ok: false, error: 'Hanya host yang dapat memulai pertandingan.' };
@@ -124,7 +138,7 @@ export function startMancalaGame(room, requesterId) {
   }
 
   room.status = 'playing';
-  room.gameState = createGameState();
+  room.gameState = createGameState(room.settings);
   room.updatedAt = Date.now();
   return { ok: true, room };
 }
@@ -165,8 +179,11 @@ export function applyMancalaMove(room, playerId, pitIndex) {
     room,
     actorIndex: playerIndex,
     sowPath: res.sowPath,
+    sowSteps: res.sowSteps,
     extraTurn: res.extraTurn,
     captured: res.captured,
+    goldenBonus: res.goldenBonus,
+    lightningTriggered: res.lightningTriggered,
     lastIndex: res.lastIndex,
     swept: res.swept
   };
@@ -192,8 +209,11 @@ export function applyNextMancalaBotMove(room) {
     room,
     actorIndex: turnIdx,
     sowPath: res.sowPath,
+    sowSteps: res.sowSteps,
     extraTurn: res.extraTurn,
     captured: res.captured,
+    goldenBonus: res.goldenBonus,
+    lightningTriggered: res.lightningTriggered,
     lastIndex: res.lastIndex,
     swept: res.swept
   };

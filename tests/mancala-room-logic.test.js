@@ -9,6 +9,7 @@ import {
   disconnectMancala,
   joinMancala,
   removeMancalaBot,
+  setMancalaSettings,
   startMancalaGame
 } from '../worker/src/mancala-logic.js';
 
@@ -69,4 +70,30 @@ test('disconnecting host in mancala lobby transfers host to remaining human', ()
   disconnectMancala(room, 'u1');
   assert.equal(room.hostId, 'u2');
   assert.equal(room.players.length, 1);
+});
+
+test('host can configure room settings and start game with variants/powerups', () => {
+  const room = createMancalaRoom('MNC555');
+  joinMancala(room, 'u1', 'Host');
+  joinMancala(room, 'u2', 'Guest');
+
+  assert.equal(
+    setMancalaSettings(room, 'u2', { initialSeeds: 5 }).ok,
+    false
+  );
+  assert.equal(
+    setMancalaSettings(room, 'u1', {
+      initialSeeds: 5,
+      ruleMode: 'estafet',
+      goldenPit: true,
+      lightningPit: true
+    }).ok,
+    true
+  );
+
+  assert.equal(startMancalaGame(room, 'u1').ok, true);
+  assert.equal(room.gameState.board[0], 5);
+  assert.equal(room.gameState.settings.ruleMode, 'estafet');
+  assert.notEqual(room.gameState.goldenPitIndex, null);
+  assert.notEqual(room.gameState.lightningPitIndex, null);
 });

@@ -33,6 +33,7 @@ import {
   leaveMancala,
   addMancalaBot,
   removeMancalaBot,
+  setMancalaSettings,
   startMancalaGame,
   backMancalaToLobby,
   applyMancalaMove,
@@ -357,6 +358,14 @@ export class GameRoomDurableObject extends DurableObject {
         break;
       }
 
+      case 'set_settings': {
+        const res = setMancalaSettings(room, playerId, data.settings);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
       case 'start_game':
       case 'restart_game': {
         const res = startMancalaGame(room, playerId);
@@ -384,8 +393,11 @@ export class GameRoomDurableObject extends DurableObject {
           room,
           actorIndex: res.actorIndex,
           sowPath: res.sowPath,
+          sowSteps: res.sowSteps,
           extraTurn: res.extraTurn,
           captured: res.captured,
+          goldenBonus: res.goldenBonus,
+          lightningTriggered: res.lightningTriggered,
           lastIndex: res.lastIndex,
           swept: res.swept
         });
@@ -419,8 +431,11 @@ export class GameRoomDurableObject extends DurableObject {
         room,
         actorIndex: botRes.actorIndex,
         sowPath: botRes.sowPath,
+        sowSteps: botRes.sowSteps,
         extraTurn: botRes.extraTurn,
         captured: botRes.captured,
+        goldenBonus: botRes.goldenBonus,
+        lightningTriggered: botRes.lightningTriggered,
         lastIndex: botRes.lastIndex,
         swept: botRes.swept
       });

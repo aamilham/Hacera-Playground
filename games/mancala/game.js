@@ -6,11 +6,11 @@ import {
   setSavedNickname
 } from '/shared/config.js';
 import { checkServerHealth, createOnlineRoom, RoomSocketClient } from '/shared/network.js';
-import { applyMove, chooseBotMove, createGameState, isValidMove } from './engine.js';
+import { applyMove, chooseBotMove, createGameState, isValidMove, normalizeSettings } from './engine.js';
 
 const SEED_COLORS = ['#FF7A70', '#5AA9FF', '#46C97D', '#FFC847', '#A78BFA', '#FB923C'];
 const MAX_VISIBLE_SEEDS = 14;
-const SOW_STEP_MS = 95;
+const SOW_STEP_MS = 90;
 const BOT_THINK_MS = 420;
 
 const els = {
@@ -38,6 +38,15 @@ const els = {
   rulesBtn: document.getElementById('rulesBtn'),
   rulesModal: document.getElementById('rulesModal'),
   closeRulesBtn: document.getElementById('closeRulesBtn'),
+  settingsBtn: document.getElementById('settingsBtn'),
+  settingsModal: document.getElementById('settingsModal'),
+  closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+  applySettingsBtn: document.getElementById('applySettingsBtn'),
+  optGoldenPit: document.getElementById('optGoldenPit'),
+  optLightningPit: document.getElementById('optLightningPit'),
+  ruleBtns: Array.from(document.querySelectorAll('[data-rule]')),
+  seedBtns: Array.from(document.querySelectorAll('[data-seeds]')),
+  activeRulesPills: document.getElementById('activeRulesPills'),
   board: document.getElementById('mancalaBoard'),
   boardSection: document.getElementById('boardSection'),
   soundToggle: document.getElementById('soundToggle'),
@@ -55,6 +64,8 @@ const els = {
   copyRoomLinkBtn: document.getElementById('copyRoomLinkBtn'),
   leaveRoomBtn: document.getElementById('leaveRoomBtn'),
   lobbyPlayersList: document.getElementById('lobbyPlayersList'),
+  lobbySettingsText: document.getElementById('lobbySettingsText'),
+  lobbySettingsBtn: document.getElementById('lobbySettingsBtn'),
   hostControlsBox: document.getElementById('hostControlsBox'),
   addOnlineBotBtn: document.getElementById('addOnlineBotBtn'),
   removeOnlineBotBtn: document.getElementById('removeOnlineBotBtn'),
@@ -72,7 +83,9 @@ for (const el of els.board.querySelectorAll('[data-pit]')) {
 }
 
 let mode = 'bot'; // 'bot' | 'local' | 'online'
-let state = createGameState();
+let offlineSettings = normalizeSettings();
+let draftSettings = normalizeSettings();
+let state = createGameState(offlineSettings);
 let isAnimating = false;
 let runToken = 0;
 
@@ -106,6 +119,17 @@ function getPlayerLabel(index) {
   return mode === 'bot' ? 'Bot AI' : 'Pemain 2';
 }
 
+function formatSettingsSummary(settings) {
+  const s = normalizeSettings(settings);
+  const parts = [
+    s.ruleMode === 'estafet' ? '🌪️ Congklak (Estafet)' : '🪨 Klasik',
+    `${s.initialSeeds} Biji`
+  ];
+  if (s.goldenPit) parts.push('✨ Lubang Emas');
+  if (s.lightningPit) parts.push('⚡ Lubang Kilat');
+  return parts;
+}
+
 function renderSeeds(container, count, seedOffset) {
   const shown = Math.min(count, MAX_VISIBLE_SEEDS);
   container.innerHTML = '';
@@ -119,6 +143,8 @@ function renderSeeds(container, count, seedOffset) {
 
 function renderBoard(boardValues, { highlightPit = null, capturedPits = [] } = {}) {
   const myOnlineIndex = getMyOnlineIndex();
+  const goldenIdx = state.goldenPitIndex ?? null;
+  const lightningIdx = state.lightningPitIndex ?? null;
 
   for (let idx = 0; idx < 14; idx++) {
     const el = pitEls.get(idx);
@@ -133,15 +159,32 @@ function renderBoard(boardValues, { highlightPit = null, capturedPits = [] } = {
     } else {
       let cluster = el.querySelector('.seeds-cluster');
       let badge = el.querySelector('.pit-count');
+      let special = el.querySelector('.special-badge');
       if (!cluster) {
         cluster = document.createElement('div');
         cluster.className = 'seeds-cluster';
         badge = document.createElement('span');
         badge.className = 'pit-count';
-        el.append(cluster, badge);
+        special = document.createElement('span');
+        special.className = 'special-badge hidden';
+        el.append(special, cluster, badge);
       }
       renderSeeds(cluster, count, idx);
       badge.textContent = String(count);
+
+      const isGolden = goldenIdx === idx;
+      const isLightning = lightningIdx === idx;
+      el.classList.toggle('is-golden', isGolden);
+      el.classList.toggle('is-lightning', isLightning);
+      if (isGolden) {
+        special.textContent = '✨';
+        special.classList.remove('hidden');
+      } else if (isLightning) {
+        special.textContent = '⚡';
+        special.classList.remove('hidden');
+      } else {
+        special.classList.add('hidden');
+      }
 
       const controllableTurn =
         mode === 'online'
@@ -172,6 +215,7 @@ function syncViewVisibility() {
   els.boardSection.classList.toggle('hidden', inOnlineLobby);
   els.scoreboard.classList.toggle('hidden', inOnlineLobby);
   els.restartBtn.classList.toggle('hidden', mode === 'online' && room?.status !== 'playing');
+  els.settingsBtn.classList.toggle('hidden', mode === 'online' && room?.status === 'playing');
 
   const isOnlineMatch = mode === 'online' && room?.status === 'playing';
   els.onlineMatchBar.classList.toggle('hidden', !isOnlineMatch);
@@ -180,6 +224,12 @@ function syncViewVisibility() {
 
 function syncHud() {
   syncViewVisibility();
+
+  const activeSettings =
+    mode === 'online' && room?.settings ? room.settings : state.settings || offlineSettings;
+  els.activeRulesPills.innerHTML = formatSettingsSummary(activeSettings)
+    .map((label) => `<span class="pill pill-muted">${label}</span>`)
+    .join('');
 
   const p0 = getPlayerLabel(0);
   const p1 = getPlayerLabel(1);
@@ -234,19 +284,30 @@ function syncHud() {
 async function animateMoveResult(prevBoard, nextState, meta, token) {
   isAnimating = true;
   const visualBoard = prevBoard.slice();
-  const startPit = nextState.lastMove?.pitIndex;
-  if (Number.isInteger(startPit)) {
-    visualBoard[startPit] = 0;
-  }
-  renderBoard(visualBoard, { highlightPit: startPit ?? null });
+  const steps =
+    Array.isArray(meta.sowSteps) && meta.sowSteps.length > 0
+      ? meta.sowSteps
+      : [
+          ...(Number.isInteger(nextState.lastMove?.pitIndex)
+            ? [{ type: 'pickup', pit: nextState.lastMove.pitIndex }]
+            : []),
+          ...(meta.sowPath || []).map((pit) => ({ type: 'drop', pit }))
+        ];
+
   playClick();
 
-  for (const stepIdx of meta.sowPath || []) {
-    await wait(SOW_STEP_MS);
+  for (const step of steps) {
     if (token !== runToken) return;
-    visualBoard[stepIdx] += 1;
-    renderBoard(visualBoard, { highlightPit: stepIdx });
-    playPlace();
+    if (step.type === 'pickup') {
+      visualBoard[step.pit] = 0;
+      renderBoard(visualBoard, { highlightPit: step.pit });
+    } else {
+      await wait(SOW_STEP_MS);
+      if (token !== runToken) return;
+      visualBoard[step.pit] += 1;
+      renderBoard(visualBoard, { highlightPit: step.pit });
+      playPlace();
+    }
   }
 
   await wait(120);
@@ -261,17 +322,21 @@ async function animateMoveResult(prevBoard, nextState, meta, token) {
       ? [meta.lastIndex, 12 - meta.lastIndex]
       : [];
 
+  const bonusNotes = [];
+  if (meta.captured > 0) bonusNotes.push(`menangkap +${meta.captured} biji 🎯`);
+  if (meta.goldenBonus > 0) bonusNotes.push(`Lubang Emas +${meta.goldenBonus} biji ✨`);
+  if (meta.lightningTriggered) bonusNotes.push('Lubang Kilat ⚡ giliran tambahan!');
+  else if (meta.extraTurn) bonusNotes.push('masuk lumbung — dapat giliran tambahan! ✨');
+
   if (nextState.status === 'finished') {
     playWin();
     els.eventFeed.textContent = meta.swept
       ? 'Satu sisi kosong! Sisa biji disapu ke lumbung masing-masing.'
       : 'Permainan selesai!';
-  } else if (meta.captured > 0) {
-    playCapture();
-    els.eventFeed.textContent = `🎯 ${actor} menangkap +${meta.captured} biji!`;
-  } else if (meta.extraTurn) {
-    playPlace();
-    els.eventFeed.textContent = `✨ Biji terakhir masuk lumbung — ${actor} dapat giliran tambahan!`;
+  } else if (bonusNotes.length > 0) {
+    if (meta.captured > 0 || meta.goldenBonus > 0) playCapture();
+    else playPlace();
+    els.eventFeed.textContent = `${actor}: ${bonusNotes.join(' • ')}`;
   } else {
     els.eventFeed.textContent = `${actor} menabur biji. Sekarang giliran ${getPlayerLabel(nextState.currentTurn)}.`;
   }
@@ -291,7 +356,10 @@ async function executeLocalTurn(player, pitIndex) {
   await animateMoveResult(prevBoard, result.state, {
     actorIndex: player,
     sowPath: result.sowPath,
+    sowSteps: result.sowSteps,
     captured: result.captured,
+    goldenBonus: result.goldenBonus,
+    lightningTriggered: result.lightningTriggered,
     lastIndex: result.lastIndex,
     extraTurn: result.extraTurn,
     swept: result.swept
@@ -325,10 +393,37 @@ function resetOfflineGame(nextMode) {
   runToken += 1;
   mode = nextMode;
   isAnimating = false;
-  state = createGameState();
+  state = createGameState(offlineSettings);
   els.eventFeed.textContent = 'Pilih salah satu lubangmu di baris bawah untuk menabur biji!';
   syncHud();
   renderBoard(state.board);
+}
+
+// ---------- Settings Modal ----------
+function renderSettingsModal() {
+  els.ruleBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.rule === draftSettings.ruleMode);
+  });
+  els.seedBtns.forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.seeds) === draftSettings.initialSeeds);
+  });
+  els.optGoldenPit.checked = draftSettings.goldenPit;
+  els.optLightningPit.checked = draftSettings.lightningPit;
+}
+
+function openSettingsModal() {
+  const source = mode === 'online' && room?.settings ? room.settings : offlineSettings;
+  draftSettings = normalizeSettings(source);
+  els.applySettingsBtn.textContent =
+    mode === 'online' ? 'Terapkan Pengaturan Room' : 'Terapkan & Mulai Pertandingan Baru';
+  renderSettingsModal();
+  els.settingsModal.classList.add('open');
+  els.settingsModal.setAttribute('aria-hidden', 'false');
+}
+
+function closeSettingsModal() {
+  els.settingsModal.classList.remove('open');
+  els.settingsModal.setAttribute('aria-hidden', 'true');
 }
 
 // ---------- Online Room Logic ----------
@@ -412,6 +507,8 @@ function renderOnlineLobby() {
 
   els.lobbyRoomCode.textContent = room.code;
   const isHost = room.hostId === playerId;
+  els.lobbySettingsText.textContent = formatSettingsSummary(room.settings).join(' • ');
+  els.lobbySettingsBtn.classList.toggle('hidden', !isHost);
 
   els.lobbyPlayersList.innerHTML = '';
   for (let i = 0; i < 2; i++) {
@@ -564,6 +661,54 @@ const handleRestart = () => {
 
 els.restartBtn.addEventListener('click', handleRestart);
 els.playAgainBtn.addEventListener('click', handleRestart);
+
+els.settingsBtn.addEventListener('click', () => {
+  playClick();
+  openSettingsModal();
+});
+els.lobbySettingsBtn.addEventListener('click', () => {
+  playClick();
+  openSettingsModal();
+});
+els.closeSettingsBtn.addEventListener('click', closeSettingsModal);
+els.settingsModal.addEventListener('click', (event) => {
+  if (event.target === els.settingsModal) closeSettingsModal();
+});
+
+els.ruleBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    playClick();
+    draftSettings.ruleMode = btn.dataset.rule;
+    renderSettingsModal();
+  });
+});
+
+els.seedBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    playClick();
+    draftSettings.initialSeeds = Number(btn.dataset.seeds);
+    renderSettingsModal();
+  });
+});
+
+els.optGoldenPit.addEventListener('change', () => {
+  draftSettings.goldenPit = els.optGoldenPit.checked;
+});
+els.optLightningPit.addEventListener('change', () => {
+  draftSettings.lightningPit = els.optLightningPit.checked;
+});
+
+els.applySettingsBtn.addEventListener('click', () => {
+  playClick();
+  const next = normalizeSettings(draftSettings);
+  closeSettingsModal();
+  if (mode === 'online') {
+    socketClient?.send('set_settings', { settings: next });
+  } else {
+    offlineSettings = next;
+    resetOfflineGame(mode);
+  }
+});
 
 els.createRoomBtn.addEventListener('click', async () => {
   playClick();

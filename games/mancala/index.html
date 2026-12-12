@@ -16,6 +16,7 @@
         <span id="modeBadge" class="pill pill-sky">Lawan Bot</span>
       </div>
       <div class="header-actions">
+        <button id="settingsBtn" class="btn btn-soft btn-sm" type="button">⚙️ Pengaturan</button>
         <button id="rulesBtn" class="btn btn-soft btn-sm" type="button">📖 Aturan</button>
         <button id="restartBtn" class="btn btn-soft btn-sm" type="button">🔄 Ulang</button>
         <button id="soundToggle" class="btn btn-soft btn-sm" type="button">🔊 Suara Aktif</button>
@@ -101,6 +102,13 @@
 
         <div id="lobbyPlayersList" class="lobby-players-grid"></div>
 
+        <div id="lobbySettingsSummary" class="lobby-settings-box">
+          <div class="inline-row" style="justify-content:space-between;width:100%">
+            <span class="muted-text">Aturan Room: <strong id="lobbySettingsText">Klasik • 4 Biji</strong></span>
+            <button id="lobbySettingsBtn" class="btn btn-soft btn-sm hidden" type="button">⚙️ Ubah Aturan</button>
+          </div>
+        </div>
+
         <div id="hostControlsBox" class="host-controls hidden">
           <span class="muted-text">Main lawan Bot di room (opsional):</span>
           <div class="inline-row">
@@ -120,6 +128,10 @@
 
     <!-- Board Section -->
     <section id="boardSection" class="card board-card">
+      <div class="board-top-meta">
+        <div id="activeRulesPills" class="rules-pills"></div>
+      </div>
+
       <div class="board-label-row top">
         <span id="topSideLabel">◀ Arah tabur Bot AI</span>
       </div>
@@ -175,6 +187,59 @@
     </section>
   </main>
 
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-overlay" aria-hidden="true">
+    <div class="card modal-content">
+      <div class="modal-header">
+        <h2>⚙️ Pengaturan Permainan</h2>
+        <button id="closeSettingsBtn" class="close-btn" type="button" aria-label="Tutup">&times;</button>
+      </div>
+
+      <div class="settings-form">
+        <div class="setting-group">
+          <label class="setting-label">Mode Aturan Tabur</label>
+          <div class="segmented-row" role="group" aria-label="Mode Aturan Tabur">
+            <button class="seg-btn" type="button" data-rule="standard">🪨 Klasik</button>
+            <button class="seg-btn" type="button" data-rule="estafet">🌪️ Congklak (Estafet)</button>
+          </div>
+          <p class="setting-hint">Estafet: jika biji terakhir jatuh di lubang berisi, ambil dan lanjut menabur terus!</p>
+        </div>
+
+        <div class="setting-group">
+          <label class="setting-label">Jumlah Biji Awal per Lubang</label>
+          <div class="segmented-row" role="group" aria-label="Jumlah Biji Awal">
+            <button class="seg-btn" type="button" data-seeds="3">3 Biji (Kilat)</button>
+            <button class="seg-btn" type="button" data-seeds="4">4 Biji (Standar)</button>
+            <button class="seg-btn" type="button" data-seeds="5">5 Biji (Panjang)</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <label class="setting-label">Power-Up &amp; Quirk Papan (Opsional)</label>
+          <label class="toggle-row">
+            <input id="optGoldenPit" type="checkbox" />
+            <div>
+              <strong>✨ Lubang Emas</strong>
+              <div class="setting-hint">Biji terakhir jatuh di lubang emas = bonus +2 biji ke lumbung &amp; lokasi emas berpindah.</div>
+            </div>
+          </label>
+          <label class="toggle-row">
+            <input id="optLightningPit" type="checkbox" />
+            <div>
+              <strong>⚡ Lubang Kilat</strong>
+              <div class="setting-hint">Biji terakhir jatuh di lubang kilat = langsung dapat giliran tambahan &amp; lokasi kilat berpindah.</div>
+            </div>
+          </label>
+        </div>
+
+        <button id="applySettingsBtn" class="btn btn-primary" type="button" style="width:100%">
+          Terapkan &amp; Mulai Pertandingan Baru
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
   <div id="rulesModal" class="modal-overlay" aria-hidden="true">
     <div class="card modal-content">
       <div class="modal-header">
@@ -186,6 +251,7 @@
         <li>Pada giliranmu, pilih salah satu lubang milikmu yang berisi biji. Semua biji di lubang itu akan ditaburkan <strong>1 per 1 berlawanan arah jarum jam</strong> (lumbung lawan dilewati).</li>
         <li><strong>Giliran Tambahan:</strong> Jika biji terakhir jatuh tepat di lumbungmu sendiri, kamu langsung mendapat giliran lagi!</li>
         <li><strong>Tangkapan:</strong> Jika biji terakhir jatuh di lubang kosong milikmu dan lubang lawan tepat di seberangnya berisi biji, semua biji di kedua lubang itu masuk ke lumbungmu.</li>
+        <li><strong>Opsi Tambahan (di Pengaturan):</strong> Coba mode <strong>Congklak (Estafet)</strong> untuk menabur berantai, serta aktifkan <strong>✨ Lubang Emas</strong> (+2 bonus biji) dan <strong>⚡ Lubang Kilat</strong> (giliran ekstra)!</li>
         <li><strong>Menang:</strong> Permainan berakhir saat 6 lubang salah satu pemain habis. Sisa biji lawan masuk ke lumbungnya, dan pemilik biji terbanyak menang!</li>
       </ul>
     </div>

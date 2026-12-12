@@ -110,3 +110,54 @@ test('bot chooses valid move and takes immediate winning capture', () => {
   assert.equal(isValidMove(state, 1, move), true);
   assert.equal(move, 7);
 });
+
+test('supports configurable initialSeeds (3 or 5)', () => {
+  const s3 = createGameState({ initialSeeds: 3 });
+  assert.deepEqual(s3.board, [3, 3, 3, 3, 3, 3, 0, 3, 3, 3, 3, 3, 3, 0]);
+  const s5 = createGameState({ initialSeeds: 5 });
+  assert.deepEqual(s5.board, [5, 5, 5, 5, 5, 5, 0, 5, 5, 5, 5, 5, 5, 0]);
+});
+
+test('estafet (congklak) mode continues sowing from non-empty landing pits', () => {
+  const state = createGameState({ ruleMode: 'estafet' });
+  // Pit 0 has 1 -> drops in pit 1 (becomes 3) -> scoops pit 1 -> drops in 2, 3, 4, stops at 4
+  state.board = [1, 2, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0];
+  const res = applyMove(state, 0, 0);
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.sowPath, [1, 2, 3, 4]);
+  assert.deepEqual(res.sowSteps, [
+    { type: 'pickup', pit: 0 },
+    { type: 'drop', pit: 1 },
+    { type: 'pickup', pit: 1 },
+    { type: 'drop', pit: 2 },
+    { type: 'drop', pit: 3 },
+    { type: 'drop', pit: 4 }
+  ]);
+  assert.equal(res.state.board[1], 0);
+  assert.equal(res.state.board[2], 1);
+  assert.equal(res.captured, 2);
+  assert.equal(res.state.board[6], 2);
+});
+
+test('goldenPit awards +2 bonus seeds to store and relocates when landed on', () => {
+  const state = createGameState({ goldenPit: true, rng: () => 0 });
+  state.board = [1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0];
+  state.goldenPitIndex = 1;
+  const res = applyMove(state, 0, 0);
+  assert.equal(res.ok, true);
+  assert.equal(res.goldenBonus, 2);
+  assert.equal(res.state.board[6], 2);
+  assert.notEqual(res.state.goldenPitIndex, 1);
+});
+
+test('lightningPit grants extra turn anywhere on board and relocates', () => {
+  const state = createGameState({ lightningPit: true, rng: () => 0 });
+  state.board = [0, 0, 0, 0, 0, 2, 0, 1, 1, 1, 1, 1, 1, 0];
+  state.lightningPitIndex = 7; // opponent side
+  const res = applyMove(state, 0, 5); // lands in 6 then 7
+  assert.equal(res.ok, true);
+  assert.equal(res.lightningTriggered, true);
+  assert.equal(res.extraTurn, true);
+  assert.equal(res.state.currentTurn, 0);
+  assert.notEqual(res.state.lightningPitIndex, 7);
+});
