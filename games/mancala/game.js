@@ -1,4 +1,11 @@
-import { bindMuteButton, playCapture, playClick, playPlace, playWin } from '/shared/audio.js';
+import { bindMuteButton, playCapture, playClick, playJoin, playPlace, playWin } from '/shared/audio.js';
+import {
+  getOrCreatePlayerId,
+  getSavedNickname,
+  getWorkerBaseUrl,
+  setSavedNickname
+} from '/shared/config.js';
+import { checkServerHealth, createOnlineRoom, RoomSocketClient } from '/shared/network.js';
 import { applyMove, chooseBotMove, createGameState, isValidMove } from './engine.js';
 
 const SEED_COLORS = ['#FF7A70', '#5AA9FF', '#46C97D', '#FFC847', '#A78BFA', '#FB923C'];
@@ -10,13 +17,18 @@ const els = {
   modeBadge: document.getElementById('modeBadge'),
   modeBotBtn: document.getElementById('modeBotBtn'),
   modeLocalBtn: document.getElementById('modeLocalBtn'),
+  modeOnlineBtn: document.getElementById('modeOnlineBtn'),
+  scoreboard: document.getElementById('scoreboard'),
   p0Card: document.getElementById('p0Card'),
   p1Card: document.getElementById('p1Card'),
+  p0Name: document.getElementById('p0Name'),
+  p1Name: document.getElementById('p1Name'),
   p0Score: document.getElementById('p0Score'),
   p1Score: document.getElementById('p1Score'),
-  p1Name: document.getElementById('p1Name'),
+  storeP0Tag: document.getElementById('storeP0Tag'),
   storeP1Tag: document.getElementById('storeP1Tag'),
   topSideLabel: document.getElementById('topSideLabel'),
+  bottomSideLabel: document.getElementById('bottomSideLabel'),
   turnStatus: document.getElementById('turnStatus'),
   eventFeed: document.getElementById('eventFeed'),
   resultBar: document.getElementById('resultBar'),
@@ -27,7 +39,31 @@ const els = {
   rulesModal: document.getElementById('rulesModal'),
   closeRulesBtn: document.getElementById('closeRulesBtn'),
   board: document.getElementById('mancalaBoard'),
-  soundToggle: document.getElementById('soundToggle')
+  boardSection: document.getElementById('boardSection'),
+  soundToggle: document.getElementById('soundToggle'),
+
+  onlinePanel: document.getElementById('onlinePanel'),
+  onlineJoinView: document.getElementById('onlineJoinView'),
+  onlineLobbyView: document.getElementById('onlineLobbyView'),
+  serverHealthPill: document.getElementById('serverHealthPill'),
+  onlineNameInput: document.getElementById('onlineNameInput'),
+  roomCodeInput: document.getElementById('roomCodeInput'),
+  joinRoomBtn: document.getElementById('joinRoomBtn'),
+  createRoomBtn: document.getElementById('createRoomBtn'),
+  onlineJoinError: document.getElementById('onlineJoinError'),
+  lobbyRoomCode: document.getElementById('lobbyRoomCode'),
+  copyRoomLinkBtn: document.getElementById('copyRoomLinkBtn'),
+  leaveRoomBtn: document.getElementById('leaveRoomBtn'),
+  lobbyPlayersList: document.getElementById('lobbyPlayersList'),
+  hostControlsBox: document.getElementById('hostControlsBox'),
+  addOnlineBotBtn: document.getElementById('addOnlineBotBtn'),
+  removeOnlineBotBtn: document.getElementById('removeOnlineBotBtn'),
+  onlineLobbyError: document.getElementById('onlineLobbyError'),
+  startOnlineBtn: document.getElementById('startOnlineBtn'),
+  waitingHostNote: document.getElementById('waitingHostNote'),
+  onlineMatchBar: document.getElementById('onlineMatchBar'),
+  backToLobbyBtn: document.getElementById('backToLobbyBtn'),
+  leaveMatchRoomBtn: document.getElementById('leaveMatchRoomBtn')
 };
 
 const pitEls = new Map();
@@ -35,12 +71,38 @@ for (const el of els.board.querySelectorAll('[data-pit]')) {
   pitEls.set(Number(el.dataset.pit), el);
 }
 
-let mode = 'bot'; // 'bot' | 'local'
+let mode = 'bot'; // 'bot' | 'local' | 'online'
 let state = createGameState();
 let isAnimating = false;
 let runToken = 0;
 
-function p1Label() {
+const playerId = getOrCreatePlayerId();
+const workerUrl = getWorkerBaseUrl();
+let socketClient = null;
+let room = null;
+let onlineAnimQueue = Promise.resolve();
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getMyOnlineIndex() {
+  if (mode !== 'online' || !room) return -1;
+  return room.players.findIndex((p) => p.id === playerId);
+}
+
+function getPlayerLabel(index) {
+  if (mode === 'online' && room?.players[index]) {
+    const p = room.players[index];
+    return p.id === playerId ? `${p.name} (Kamu)` : p.name;
+  }
+  if (index === 0) return 'Pemain 1';
   return mode === 'bot' ? 'Bot AI' : 'Pemain 2';
 }
 
@@ -56,6 +118,8 @@ function renderSeeds(container, count, seedOffset) {
 }
 
 function renderBoard(boardValues, { highlightPit = null, capturedPits = [] } = {}) {
+  const myOnlineIndex = getMyOnlineIndex();
+
   for (let idx = 0; idx < 14; idx++) {
     const el = pitEls.get(idx);
     if (!el) continue;
@@ -79,10 +143,15 @@ function renderBoard(boardValues, { highlightPit = null, capturedPits = [] } = {
       renderSeeds(cluster, count, idx);
       badge.textContent = String(count);
 
+      const controllableTurn =
+        mode === 'online'
+          ? state.currentTurn === myOnlineIndex
+          : !(mode === 'bot' && state.currentTurn === 1);
+
       const canClick =
         !isAnimating &&
         state.status === 'playing' &&
-        !(mode === 'bot' && state.currentTurn === 1) &&
+        controllableTurn &&
         isValidMove(state, state.currentTurn, idx);
 
       el.classList.toggle('playable', canClick);
@@ -97,15 +166,43 @@ function renderBoard(boardValues, { highlightPit = null, capturedPits = [] } = {
   els.p1Score.textContent = String(boardValues[13]);
 }
 
+function syncViewVisibility() {
+  const inOnlineLobby = mode === 'online' && (!room || room.status !== 'playing');
+  els.onlinePanel.classList.toggle('hidden', !inOnlineLobby);
+  els.boardSection.classList.toggle('hidden', inOnlineLobby);
+  els.scoreboard.classList.toggle('hidden', inOnlineLobby);
+  els.restartBtn.classList.toggle('hidden', mode === 'online' && room?.status !== 'playing');
+
+  const isOnlineMatch = mode === 'online' && room?.status === 'playing';
+  els.onlineMatchBar.classList.toggle('hidden', !isOnlineMatch);
+  els.backToLobbyBtn.classList.toggle('hidden', !isOnlineMatch || room?.hostId !== playerId);
+}
+
 function syncHud() {
-  const p1 = p1Label();
-  els.modeBadge.textContent = mode === 'bot' ? 'Lawan Bot' : '2 Pemain';
+  syncViewVisibility();
+
+  const p0 = getPlayerLabel(0);
+  const p1 = getPlayerLabel(1);
+
+  if (mode === 'online' && room) {
+    els.modeBadge.textContent = `Online • ${room.code}`;
+    els.modeBadge.className = 'pill pill-green';
+  } else {
+    els.modeBadge.textContent = mode === 'bot' ? 'Lawan Bot' : '2 Pemain';
+    els.modeBadge.className = 'pill pill-sky';
+  }
+
+  els.p0Name.textContent = p0;
   els.p1Name.textContent = p1;
-  els.storeP1Tag.textContent = mode === 'bot' ? 'Bot' : 'P2';
+  els.storeP0Tag.textContent = mode === 'online' && room?.players[0] ? room.players[0].name.slice(0, 5) : 'P1';
+  els.storeP1Tag.textContent =
+    mode === 'online' && room?.players[1] ? room.players[1].name.slice(0, 5) : mode === 'bot' ? 'Bot' : 'P2';
   els.topSideLabel.textContent = `◀ Arah tabur ${p1}`;
+  els.bottomSideLabel.textContent = `Arah tabur ${p0} ▶`;
 
   els.modeBotBtn.classList.toggle('active', mode === 'bot');
   els.modeLocalBtn.classList.toggle('active', mode === 'local');
+  els.modeOnlineBtn.classList.toggle('active', mode === 'online');
 
   els.p0Card.classList.toggle('active', state.status === 'playing' && state.currentTurn === 0);
   els.p1Card.classList.toggle('active', state.status === 'playing' && state.currentTurn === 1);
@@ -113,37 +210,38 @@ function syncHud() {
   if (state.status === 'finished') {
     els.turnStatus.textContent = 'Permainan Selesai';
     els.resultBar.classList.remove('hidden');
+    const canRestart = mode !== 'online' || room?.hostId === playerId;
+    els.playAgainBtn.classList.toggle('hidden', !canRestart);
     if (state.winner === 'draw') {
       els.resultText.textContent = `🤝 Seri! Skor sama kuat ${state.board[6]} – ${state.board[13]}`;
     } else {
-      const winnerName = state.winner === 0 ? 'Pemain 1' : p1;
+      const winnerName = getPlayerLabel(state.winner);
       els.resultText.textContent = `🏆 ${winnerName} Menang! (${state.board[6]} – ${state.board[13]})`;
     }
   } else {
     els.resultBar.classList.add('hidden');
-    const activeName = state.currentTurn === 0 ? 'Pemain 1' : p1;
-    els.turnStatus.textContent =
-      mode === 'bot' && state.currentTurn === 1 ? '🤖 Bot sedang berpikir...' : `Giliran ${activeName}`;
+    const activeName = getPlayerLabel(state.currentTurn);
+    if (mode === 'bot' && state.currentTurn === 1) {
+      els.turnStatus.textContent = '🤖 Bot sedang berpikir...';
+    } else if (mode === 'online' && state.currentTurn !== getMyOnlineIndex()) {
+      els.turnStatus.textContent = `Menunggu ${activeName}...`;
+    } else {
+      els.turnStatus.textContent = `Giliran ${activeName}`;
+    }
   }
 }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function executeTurn(player, pitIndex) {
-  if (isAnimating || !isValidMove(state, player, pitIndex)) return;
-
-  const token = runToken;
-  const prevBoard = state.board.slice();
-  const result = applyMove(state, player, pitIndex);
-  if (!result.ok) return;
-
+async function animateMoveResult(prevBoard, nextState, meta, token) {
   isAnimating = true;
   const visualBoard = prevBoard.slice();
-  visualBoard[pitIndex] = 0;
-  renderBoard(visualBoard, { highlightPit: pitIndex });
+  const startPit = nextState.lastMove?.pitIndex;
+  if (Number.isInteger(startPit)) {
+    visualBoard[startPit] = 0;
+  }
+  renderBoard(visualBoard, { highlightPit: startPit ?? null });
   playClick();
 
-  for (const stepIdx of result.sowPath) {
+  for (const stepIdx of meta.sowPath || []) {
     await wait(SOW_STEP_MS);
     if (token !== runToken) return;
     visualBoard[stepIdx] += 1;
@@ -154,30 +252,52 @@ async function executeTurn(player, pitIndex) {
   await wait(120);
   if (token !== runToken) return;
 
-  state = result.state;
+  state = nextState;
   isAnimating = false;
 
-  const actor = player === 0 ? 'Pemain 1' : p1Label();
+  const actor = getPlayerLabel(meta.actorIndex);
   const capturedPits =
-    result.captured > 0 ? [result.lastIndex, 12 - result.lastIndex] : [];
+    meta.captured > 0 && Number.isInteger(meta.lastIndex)
+      ? [meta.lastIndex, 12 - meta.lastIndex]
+      : [];
 
-  if (result.state.status === 'finished') {
+  if (nextState.status === 'finished') {
     playWin();
-    els.eventFeed.textContent = result.swept
+    els.eventFeed.textContent = meta.swept
       ? 'Satu sisi kosong! Sisa biji disapu ke lumbung masing-masing.'
       : 'Permainan selesai!';
-  } else if (result.captured > 0) {
+  } else if (meta.captured > 0) {
     playCapture();
-    els.eventFeed.textContent = `🎯 ${actor} menangkap +${result.captured} biji!`;
-  } else if (result.extraTurn) {
+    els.eventFeed.textContent = `🎯 ${actor} menangkap +${meta.captured} biji!`;
+  } else if (meta.extraTurn) {
     playPlace();
     els.eventFeed.textContent = `✨ Biji terakhir masuk lumbung — ${actor} dapat giliran tambahan!`;
   } else {
-    els.eventFeed.textContent = `${actor} menabur biji. Sekarang giliran ${state.currentTurn === 0 ? 'Pemain 1' : p1Label()}.`;
+    els.eventFeed.textContent = `${actor} menabur biji. Sekarang giliran ${getPlayerLabel(nextState.currentTurn)}.`;
   }
 
   syncHud();
   renderBoard(state.board, { capturedPits });
+}
+
+async function executeLocalTurn(player, pitIndex) {
+  if (isAnimating || !isValidMove(state, player, pitIndex)) return;
+
+  const token = runToken;
+  const prevBoard = state.board.slice();
+  const result = applyMove(state, player, pitIndex);
+  if (!result.ok) return;
+
+  await animateMoveResult(prevBoard, result.state, {
+    actorIndex: player,
+    sowPath: result.sowPath,
+    captured: result.captured,
+    lastIndex: result.lastIndex,
+    extraTurn: result.extraTurn,
+    swept: result.swept
+  }, token);
+
+  if (token !== runToken) return;
   scheduleBotIfNeeded(token);
 }
 
@@ -187,11 +307,21 @@ async function scheduleBotIfNeeded(token) {
   if (token !== runToken || mode !== 'bot' || state.status !== 'playing' || state.currentTurn !== 1) return;
   const move = chooseBotMove(state, 1);
   if (move !== null) {
-    executeTurn(1, move);
+    executeLocalTurn(1, move);
   }
 }
 
-function resetGame(nextMode = mode) {
+function disconnectOnlineSocket() {
+  if (socketClient) {
+    socketClient.close();
+    socketClient = null;
+  }
+  room = null;
+  updateRoomQueryParam('');
+}
+
+function resetOfflineGame(nextMode) {
+  disconnectOnlineSocket();
   runToken += 1;
   mode = nextMode;
   isAnimating = false;
@@ -201,34 +331,304 @@ function resetGame(nextMode = mode) {
   renderBoard(state.board);
 }
 
+// ---------- Online Room Logic ----------
+async function refreshServerHealth() {
+  els.serverHealthPill.textContent = 'Mengecek...';
+  els.serverHealthPill.className = 'pill pill-muted';
+  try {
+    await checkServerHealth(workerUrl);
+    els.serverHealthPill.textContent = '● Server Online';
+    els.serverHealthPill.className = 'pill pill-green';
+  } catch {
+    els.serverHealthPill.textContent = 'Server Tidak Terjangkau';
+    els.serverHealthPill.className = 'pill pill-amber';
+  }
+}
+
+function showJoinError(msg) {
+  els.onlineJoinError.textContent = msg;
+  els.onlineJoinError.classList.toggle('hidden', !msg);
+}
+
+function showLobbyError(msg) {
+  els.onlineLobbyError.textContent = msg;
+  els.onlineLobbyError.classList.toggle('hidden', !msg);
+}
+
+function getValidatedNickname() {
+  const name = els.onlineNameInput.value.trim();
+  if (!name) {
+    showJoinError('Masukkan nama kamu dulu sebelum masuk room.');
+    els.onlineNameInput.focus();
+    return null;
+  }
+  setSavedNickname(name);
+  return name;
+}
+
+function updateRoomQueryParam(code) {
+  try {
+    const url = new URL(window.location.href);
+    if (code) url.searchParams.set('room', code);
+    else url.searchParams.delete('room');
+    window.history.replaceState({}, '', url.toString());
+  } catch {
+    // Ignore history restrictions
+  }
+}
+
+function connectToRoom(roomCode, playerName) {
+  disconnectOnlineSocket();
+  runToken += 1;
+  mode = 'online';
+  isAnimating = false;
+
+  socketClient = new RoomSocketClient({
+    workerBaseUrl: workerUrl,
+    roomCode,
+    playerId,
+    playerName,
+    onEvent: handleOnlineEvent
+  });
+  socketClient.connect();
+}
+
+function leaveOnlineRoom() {
+  playClick();
+  if (socketClient) {
+    socketClient.send('leave');
+  }
+  disconnectOnlineSocket();
+  els.onlineLobbyView.classList.add('hidden');
+  els.onlineJoinView.classList.remove('hidden');
+  syncHud();
+}
+
+function renderOnlineLobby() {
+  if (!room) return;
+  showLobbyError('');
+  els.onlineJoinView.classList.add('hidden');
+  els.onlineLobbyView.classList.remove('hidden');
+
+  els.lobbyRoomCode.textContent = room.code;
+  const isHost = room.hostId === playerId;
+
+  els.lobbyPlayersList.innerHTML = '';
+  for (let i = 0; i < 2; i++) {
+    const p = room.players[i];
+    const color = i === 0 ? '#FF7A70' : '#5AA9FF';
+    const card = document.createElement('div');
+
+    if (p) {
+      const tags = [];
+      if (p.id === room.hostId) tags.push('Host');
+      if (p.id === playerId) tags.push('Kamu');
+      if (p.isBot) tags.push('Bot AI');
+      card.className = 'lobby-player-card';
+      card.style.borderColor = color;
+      card.innerHTML = `
+        <div class="player-swatch">
+          <span class="swatch-dot" style="background:${color}"></span>
+          <span>${escapeHtml(p.name)}</span>
+        </div>
+        <div class="muted-text">${tags.join(' • ') || (p.connected ? 'Terhubung' : 'Terputus')}</div>
+      `;
+    } else {
+      card.className = 'lobby-player-card empty';
+      card.innerHTML = `
+        <div class="player-swatch">
+          <span class="swatch-dot" style="background:${color}"></span>
+          <span>Pemain ${i + 1} (Kosong)</span>
+        </div>
+        <div class="muted-text">Menunggu pemain...</div>
+      `;
+    }
+    els.lobbyPlayersList.appendChild(card);
+  }
+
+  els.hostControlsBox.classList.toggle('hidden', !isHost);
+  els.startOnlineBtn.classList.toggle('hidden', !isHost);
+  els.waitingHostNote.classList.toggle('hidden', isHost);
+
+  els.startOnlineBtn.disabled = room.players.length < 2;
+  els.addOnlineBotBtn.disabled = room.players.length >= 2;
+  els.removeOnlineBotBtn.disabled = !room.players.some((p) => p.isBot);
+}
+
+function handleOnlineEvent(msg) {
+  if (mode !== 'online') return;
+
+  if (msg.type === 'room_state') {
+    const prevCount = room?.players?.length || 0;
+    room = msg.room;
+    updateRoomQueryParam(room.code);
+    if (room.players.length > prevCount) playJoin();
+
+    if (room.status === 'lobby') {
+      isAnimating = false;
+      syncHud();
+      renderOnlineLobby();
+    } else if (room.gameState) {
+      state = room.gameState;
+      isAnimating = false;
+      els.eventFeed.textContent =
+        state.currentTurn === getMyOnlineIndex()
+          ? 'Giliranmu! Pilih lubang di sisimu untuk menabur biji.'
+          : `Menunggu ${getPlayerLabel(state.currentTurn)}...`;
+      syncHud();
+      renderBoard(state.board);
+    }
+  } else if (msg.type === 'move_applied') {
+    room = msg.room;
+    const nextState = msg.room.gameState;
+    const token = runToken;
+
+    onlineAnimQueue = onlineAnimQueue.then(async () => {
+      if (token !== runToken || mode !== 'online') return;
+      const prevBoard = state.board.slice();
+      await animateMoveResult(prevBoard, nextState, msg, token);
+    });
+  } else if (msg.type === 'error') {
+    isAnimating = false;
+    if (room && room.status === 'playing') {
+      els.eventFeed.textContent = msg.message;
+      renderBoard(state.board);
+    } else if (els.onlineLobbyView.classList.contains('hidden')) {
+      showJoinError(msg.message);
+    } else {
+      showLobbyError(msg.message);
+    }
+  }
+}
+
+function switchToOnlineTab() {
+  if (mode === 'online') return;
+  runToken += 1;
+  mode = 'online';
+  isAnimating = false;
+  els.onlineLobbyView.classList.add('hidden');
+  els.onlineJoinView.classList.remove('hidden');
+  showJoinError('');
+  syncHud();
+  refreshServerHealth();
+}
+
+// ---------- Event Listeners ----------
 els.board.addEventListener('click', (event) => {
   const pitBtn = event.target.closest('button.pit[data-pit]');
   if (!pitBtn) return;
   const pitIndex = Number(pitBtn.dataset.pit);
+
+  if (mode === 'online') {
+    const myIdx = getMyOnlineIndex();
+    if (isAnimating || !isValidMove(state, myIdx, pitIndex) || !socketClient) return;
+    isAnimating = true;
+    renderBoard(state.board);
+    if (!socketClient.send('make_move', { pitIndex })) {
+      isAnimating = false;
+      els.eventFeed.textContent = 'Koneksi terputus, mencoba menyambung ulang...';
+      renderBoard(state.board);
+    }
+    return;
+  }
+
   if (mode === 'bot' && state.currentTurn === 1) return;
-  executeTurn(state.currentTurn, pitIndex);
+  executeLocalTurn(state.currentTurn, pitIndex);
 });
 
 els.modeBotBtn.addEventListener('click', () => {
   if (mode === 'bot') return;
   playClick();
-  resetGame('bot');
+  resetOfflineGame('bot');
 });
 
 els.modeLocalBtn.addEventListener('click', () => {
   if (mode === 'local') return;
   playClick();
-  resetGame('local');
+  resetOfflineGame('local');
 });
 
-els.restartBtn.addEventListener('click', () => {
+els.modeOnlineBtn.addEventListener('click', () => {
   playClick();
-  resetGame(mode);
+  switchToOnlineTab();
 });
 
-els.playAgainBtn.addEventListener('click', () => {
+const handleRestart = () => {
   playClick();
-  resetGame(mode);
+  if (mode === 'online') {
+    socketClient?.send('restart_game');
+  } else {
+    resetOfflineGame(mode);
+  }
+};
+
+els.restartBtn.addEventListener('click', handleRestart);
+els.playAgainBtn.addEventListener('click', handleRestart);
+
+els.createRoomBtn.addEventListener('click', async () => {
+  playClick();
+  showJoinError('');
+  const name = getValidatedNickname();
+  if (!name) return;
+
+  els.createRoomBtn.disabled = true;
+  try {
+    const data = await createOnlineRoom(workerUrl, 'mancala');
+    connectToRoom(data.roomCode, name);
+  } catch (err) {
+    showJoinError(err.message || 'Gagal membuat room. Pastikan Worker aktif.');
+  } finally {
+    els.createRoomBtn.disabled = false;
+  }
+});
+
+els.joinRoomBtn.addEventListener('click', () => {
+  playClick();
+  showJoinError('');
+  const name = getValidatedNickname();
+  if (!name) return;
+
+  const code = els.roomCodeInput.value.trim().toUpperCase();
+  if (!code || code.length < 4) {
+    showJoinError('Masukkan kode room yang valid.');
+    return;
+  }
+  connectToRoom(code, name);
+});
+
+els.copyRoomLinkBtn.addEventListener('click', async () => {
+  if (!room) return;
+  playClick();
+  const shareUrl = new URL(window.location.href);
+  shareUrl.searchParams.set('room', room.code);
+  try {
+    await navigator.clipboard.writeText(shareUrl.toString());
+    els.copyRoomLinkBtn.textContent = '✅ Tersalin!';
+    setTimeout(() => {
+      els.copyRoomLinkBtn.textContent = '📋 Salin Link';
+    }, 1500);
+  } catch {
+    showLobbyError(`Kode room: ${room.code}`);
+  }
+});
+
+els.leaveRoomBtn.addEventListener('click', leaveOnlineRoom);
+els.leaveMatchRoomBtn.addEventListener('click', leaveOnlineRoom);
+els.backToLobbyBtn.addEventListener('click', () => {
+  playClick();
+  socketClient?.send('back_to_lobby');
+});
+els.addOnlineBotBtn.addEventListener('click', () => {
+  playClick();
+  socketClient?.send('add_bot');
+});
+els.removeOnlineBotBtn.addEventListener('click', () => {
+  playClick();
+  socketClient?.send('remove_bot');
+});
+els.startOnlineBtn.addEventListener('click', () => {
+  playClick();
+  socketClient?.send('start_game');
 });
 
 els.rulesBtn.addEventListener('click', () => {
@@ -250,4 +650,12 @@ els.rulesModal.addEventListener('click', (event) => {
 });
 
 bindMuteButton(els.soundToggle);
-resetGame('bot');
+els.onlineNameInput.value = getSavedNickname();
+
+const urlRoom = new URLSearchParams(window.location.search).get('room');
+if (urlRoom && urlRoom.trim().length >= 4) {
+  els.roomCodeInput.value = urlRoom.trim().toUpperCase();
+  switchToOnlineTab();
+} else {
+  resetOfflineGame('bot');
+}

@@ -28,13 +28,14 @@
       <div class="mode-switch" role="group" aria-label="Mode permainan">
         <button id="modeBotBtn" class="mode-btn active" type="button">🤖 Lawan Bot AI</button>
         <button id="modeLocalBtn" class="mode-btn" type="button">👥 2 Pemain Lokal</button>
+        <button id="modeOnlineBtn" class="mode-btn" type="button">🌐 Online Room</button>
       </div>
 
-      <div class="scoreboard">
+      <div id="scoreboard" class="scoreboard">
         <div id="p0Card" class="score-pill p0 active">
           <span class="score-dot"></span>
           <div class="score-info">
-            <span class="score-name">Pemain 1</span>
+            <span id="p0Name" class="score-name">Pemain 1</span>
             <strong id="p0Score" class="score-val">0</strong>
           </div>
         </div>
@@ -51,20 +52,85 @@
       </div>
     </section>
 
-    <section class="card board-card">
+    <!-- Online Setup & Lobby -->
+    <section id="onlinePanel" class="card online-card hidden">
+      <div id="onlineJoinView">
+        <div class="online-head">
+          <div>
+            <h2>Mabar Online via Room</h2>
+            <p class="muted-text">Buat room baru atau masukkan kode room dari temanmu (maksimal 2 pemain).</p>
+          </div>
+          <span id="serverHealthPill" class="pill pill-muted">Belum dicek</span>
+        </div>
+
+        <div class="online-form-grid">
+          <label class="field">
+            <span>Nama Kamu</span>
+            <input id="onlineNameInput" class="input" type="text" maxlength="18" placeholder="Misal: Irfan" />
+          </label>
+          <label class="field">
+            <span>Kode Room (untuk gabung)</span>
+            <div class="inline-row">
+              <input id="roomCodeInput" class="input uppercase" type="text" maxlength="8" placeholder="MISAL: MNC724" />
+              <button id="joinRoomBtn" class="btn btn-sky" type="button">Gabung</button>
+            </div>
+          </label>
+        </div>
+
+        <div id="onlineJoinError" class="alert-error hidden"></div>
+
+        <div class="pane-actions">
+          <button id="createRoomBtn" class="btn btn-primary" type="button">✨ Buat Room Baru</button>
+        </div>
+      </div>
+
+      <div id="onlineLobbyView" class="hidden">
+        <div class="online-head">
+          <div>
+            <span class="pill pill-green">● Room Aktif</span>
+            <div class="room-code-display">
+              <span>Kode Room:</span>
+              <strong id="lobbyRoomCode">------</strong>
+            </div>
+          </div>
+          <div class="inline-row">
+            <button id="copyRoomLinkBtn" class="btn btn-soft btn-sm" type="button">📋 Salin Link</button>
+            <button id="leaveRoomBtn" class="btn btn-soft btn-sm" type="button">🚪 Keluar</button>
+          </div>
+        </div>
+
+        <div id="lobbyPlayersList" class="lobby-players-grid"></div>
+
+        <div id="hostControlsBox" class="host-controls hidden">
+          <span class="muted-text">Main lawan Bot di room (opsional):</span>
+          <div class="inline-row">
+            <button id="addOnlineBotBtn" class="btn btn-soft btn-sm" type="button">+ Tambah Bot</button>
+            <button id="removeOnlineBotBtn" class="btn btn-soft btn-sm" type="button">- Kurangi Bot</button>
+          </div>
+        </div>
+
+        <div id="onlineLobbyError" class="alert-error hidden"></div>
+
+        <div class="pane-actions">
+          <button id="startOnlineBtn" class="btn btn-mint hidden" type="button">🚀 Mulai Pertandingan</button>
+          <span id="waitingHostNote" class="pill pill-amber hidden">Menunggu host memulai permainan...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Board Section -->
+    <section id="boardSection" class="card board-card">
       <div class="board-label-row top">
         <span id="topSideLabel">◀ Arah tabur Bot AI</span>
       </div>
 
       <div id="mancalaBoard" class="mancala-board" aria-label="Papan Mancala">
-        <!-- Store Pemain 2 / Bot (Index 13) -->
         <div class="store store-p1" data-pit="13">
           <span class="store-tag" id="storeP1Tag">Bot</span>
           <div class="seeds-cluster"></div>
           <span class="pit-count">0</span>
         </div>
 
-        <!-- 2 Baris Lubang Tengah -->
         <div class="pits-center">
           <div class="pit-row pit-row-top" aria-label="Lubang Pemain 2">
             <button class="pit pit-p1" type="button" data-pit="12"></button>
@@ -84,19 +150,23 @@
           </div>
         </div>
 
-        <!-- Store Pemain 1 (Index 6) -->
         <div class="store store-p0" data-pit="6">
-          <span class="store-tag">P1</span>
+          <span class="store-tag" id="storeP0Tag">P1</span>
           <div class="seeds-cluster"></div>
           <span class="pit-count">0</span>
         </div>
       </div>
 
       <div class="board-label-row bottom">
-        <span>Arah tabur Pemain 1 ▶</span>
+        <span id="bottomSideLabel">Arah tabur Pemain 1 ▶</span>
       </div>
 
       <div id="eventFeed" class="event-feed">Pilih salah satu lubangmu di baris bawah untuk menabur biji!</div>
+
+      <div id="onlineMatchBar" class="online-match-bar hidden">
+        <button id="backToLobbyBtn" class="btn btn-soft btn-sm hidden" type="button">🏠 Kembali ke Lobby</button>
+        <button id="leaveMatchRoomBtn" class="btn btn-soft btn-sm" type="button">🚪 Keluar Room</button>
+      </div>
 
       <div id="resultBar" class="result-bar hidden">
         <div id="resultText" class="result-text"></div>
