@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mancala — Hacera Playground</title>
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <link rel="stylesheet" href="/games/mancala/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-left">
+        <a class="btn btn-soft btn-sm" href="/">← Hacera Playground</a>
+        <span class="font-display game-nav-title">Mancala</span>
+        <span id="modeBadge" class="pill pill-sky">Lawan Bot</span>
+      </div>
+      <div class="header-actions">
+        <button id="settingsBtn" class="btn btn-soft btn-sm" type="button">⚙️ Pengaturan</button>
+        <button id="rulesBtn" class="btn btn-soft btn-sm" type="button">📖 Aturan</button>
+        <button id="restartBtn" class="btn btn-soft btn-sm" type="button">🔄 Ulang</button>
+        <button id="soundToggle" class="btn btn-soft btn-sm" type="button">🔊 Suara Aktif</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container mancala-layout">
+    <section class="card hud-card">
+      <div class="mode-switch" role="group" aria-label="Mode permainan">
+        <button id="modeBotBtn" class="mode-btn active" type="button">🤖 Lawan Bot AI</button>
+        <button id="modeLocalBtn" class="mode-btn" type="button">👥 2 Pemain Lokal</button>
+        <button id="modeOnlineBtn" class="mode-btn" type="button">🌐 Online Room</button>
+      </div>
+
+      <div id="scoreboard" class="scoreboard">
+        <div id="p0Card" class="score-pill p0 active">
+          <span class="score-dot"></span>
+          <div class="score-info">
+            <span id="p0Name" class="score-name">Pemain 1</span>
+            <strong id="p0Score" class="score-val">0</strong>
+          </div>
+        </div>
+
+        <div id="turnStatus" class="turn-banner">Giliran Pemain 1</div>
+
+        <div id="p1Card" class="score-pill p1">
+          <span class="score-dot"></span>
+          <div class="score-info">
+            <span id="p1Name" class="score-name">Bot AI</span>
+            <strong id="p1Score" class="score-val">0</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Online Setup & Lobby -->
+    <section id="onlinePanel" class="card online-card hidden">
+      <div id="onlineJoinView">
+        <div class="online-head">
+          <div>
+            <h2>Mabar Online via Room</h2>
+            <p class="muted-text">Buat room baru atau masukkan kode room dari temanmu (maksimal 2 pemain).</p>
+          </div>
+          <span id="serverHealthPill" class="pill pill-muted">Belum dicek</span>
+        </div>
+
+        <div class="online-form-grid">
+          <label class="field">
+            <span>Nama Kamu</span>
+            <input id="onlineNameInput" class="input" type="text" maxlength="18" placeholder="Misal: Irfan" />
+          </label>
+          <label class="field">
+            <span>Kode Room (untuk gabung)</span>
+            <div class="inline-row">
+              <input id="roomCodeInput" class="input uppercase" type="text" maxlength="8" placeholder="MISAL: MNC724" />
+              <button id="joinRoomBtn" class="btn btn-sky" type="button">Gabung</button>
+            </div>
+          </label>
+        </div>
+
+        <div id="onlineJoinError" class="alert-error hidden"></div>
+
+        <div class="pane-actions">
+          <button id="createRoomBtn" class="btn btn-primary" type="button">✨ Buat Room Baru</button>
+        </div>
+      </div>
+
+      <div id="onlineLobbyView" class="hidden">
+        <div class="online-head">
+          <div>
+            <span class="pill pill-green">● Room Aktif</span>
+            <div class="room-code-display">
+              <span>Kode Room:</span>
+              <strong id="lobbyRoomCode">------</strong>
+            </div>
+          </div>
+          <div class="inline-row">
+            <button id="copyRoomLinkBtn" class="btn btn-soft btn-sm" type="button">📋 Salin Link</button>
+            <button id="leaveRoomBtn" class="btn btn-soft btn-sm" type="button">🚪 Keluar</button>
+          </div>
+        </div>
+
+        <div id="lobbyPlayersList" class="lobby-players-grid"></div>
+
+        <div id="lobbySettingsSummary" class="lobby-settings-box">
+          <div class="inline-row" style="justify-content:space-between;width:100%">
+            <span class="muted-text">Aturan Room: <strong id="lobbySettingsText">Klasik • 4 Biji</strong></span>
+            <button id="lobbySettingsBtn" class="btn btn-soft btn-sm hidden" type="button">⚙️ Ubah Aturan</button>
+          </div>
+        </div>
+
+        <div id="hostControlsBox" class="host-controls hidden">
+          <span class="muted-text">Main lawan Bot di room (opsional):</span>
+          <div class="inline-row">
+            <button id="addOnlineBotBtn" class="btn btn-soft btn-sm" type="button">+ Tambah Bot</button>
+            <button id="removeOnlineBotBtn" class="btn btn-soft btn-sm" type="button">- Kurangi Bot</button>
+          </div>
+        </div>
+
+        <div id="onlineLobbyError" class="alert-error hidden"></div>
+
+        <div class="pane-actions">
+          <button id="startOnlineBtn" class="btn btn-mint hidden" type="button">🚀 Mulai Pertandingan</button>
+          <span id="waitingHostNote" class="pill pill-amber hidden">Menunggu host memulai permainan...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Board Section -->
+    <section id="boardSection" class="card board-card">
+      <div class="board-top-meta">
+        <div id="activeRulesPills" class="rules-pills"></div>
+      </div>
+
+      <div class="board-label-row top">
+        <span id="topSideLabel">◀ Arah tabur Bot AI</span>
+      </div>
+
+      <div id="mancalaBoard" class="mancala-board" aria-label="Papan Mancala">
+        <div class="store store-p1" data-pit="13">
+          <span class="store-tag" id="storeP1Tag">Bot</span>
+          <div class="seeds-cluster"></div>
+          <span class="pit-count">0</span>
+        </div>
+
+        <div class="pits-center">
+          <div class="pit-row pit-row-top" aria-label="Lubang Pemain 2">
+            <button class="pit pit-p1" type="button" data-pit="12"></button>
+            <button class="pit pit-p1" type="button" data-pit="11"></button>
+            <button class="pit pit-p1" type="button" data-pit="10"></button>
+            <button class="pit pit-p1" type="button" data-pit="9"></button>
+            <button class="pit pit-p1" type="button" data-pit="8"></button>
+            <button class="pit pit-p1" type="button" data-pit="7"></button>
+          </div>
+          <div class="pit-row pit-row-bottom" aria-label="Lubang Pemain 1">
+            <button class="pit pit-p0" type="button" data-pit="0"></button>
+            <button class="pit pit-p0" type="button" data-pit="1"></button>
+            <button class="pit pit-p0" type="button" data-pit="2"></button>
+            <button class="pit pit-p0" type="button" data-pit="3"></button>
+            <button class="pit pit-p0" type="button" data-pit="4"></button>
+            <button class="pit pit-p0" type="button" data-pit="5"></button>
+          </div>
+        </div>
+
+        <div class="store store-p0" data-pit="6">
+          <span class="store-tag" id="storeP0Tag">P1</span>
+          <div class="seeds-cluster"></div>
+          <span class="pit-count">0</span>
+        </div>
+      </div>
+
+      <div class="board-label-row bottom">
+        <span id="bottomSideLabel">Arah tabur Pemain 1 ▶</span>
+      </div>
+
+      <div id="eventFeed" class="event-feed">Pilih salah satu lubangmu di baris bawah untuk menabur biji!</div>
+
+      <div id="onlineMatchBar" class="online-match-bar hidden">
+        <button id="backToLobbyBtn" class="btn btn-soft btn-sm hidden" type="button">🏠 Kembali ke Lobby</button>
+        <button id="leaveMatchRoomBtn" class="btn btn-soft btn-sm" type="button">🚪 Keluar Room</button>
+      </div>
+
+      <div id="resultBar" class="result-bar hidden">
+        <div id="resultText" class="result-text"></div>
+        <button id="playAgainBtn" class="btn btn-mint" type="button">🔄 Main Lagi</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-overlay" aria-hidden="true">
+    <div class="card modal-content">
+      <div class="modal-header">
+        <h2>⚙️ Pengaturan Permainan</h2>
+        <button id="closeSettingsBtn" class="close-btn" type="button" aria-label="Tutup">&times;</button>
+      </div>
+
+      <div class="settings-form">
+        <div class="setting-group">
+          <label class="setting-label">Mode Aturan Tabur</label>
+          <div class="segmented-row" role="group" aria-label="Mode Aturan Tabur">
+            <button class="seg-btn" type="button" data-rule="standard">🪨 Klasik</button>
+            <button class="seg-btn" type="button" data-rule="estafet">🌪️ Congklak (Estafet)</button>
+          </div>
+          <p class="setting-hint">Estafet: jika biji terakhir jatuh di lubang berisi, ambil dan lanjut menabur terus!</p>
+        </div>
+
+        <div class="setting-group">
+          <label class="setting-label">Jumlah Biji Awal per Lubang</label>
+          <div class="segmented-row" role="group" aria-label="Jumlah Biji Awal">
+            <button class="seg-btn" type="button" data-seeds="3">3 Biji (Kilat)</button>
+            <button class="seg-btn" type="button" data-seeds="4">4 Biji (Standar)</button>
+            <button class="seg-btn" type="button" data-seeds="5">5 Biji (Panjang)</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <label class="setting-label">Power-Up &amp; Quirk Papan (Opsional)</label>
+          <label class="toggle-row">
+            <input id="optGoldenPit" type="checkbox" />
+            <div>
+              <strong>✨ Lubang Emas</strong>
+              <div class="setting-hint">Biji terakhir jatuh di lubang emas = bonus +2 biji ke lumbung &amp; lokasi emas berpindah.</div>
+            </div>
+          </label>
+          <label class="toggle-row">
+            <input id="optLightningPit" type="checkbox" />
+            <div>
+              <strong>⚡ Lubang Kilat</strong>
+              <div class="setting-hint">Biji terakhir jatuh di lubang kilat = langsung dapat giliran tambahan &amp; lokasi kilat berpindah.</div>
+            </div>
+          </label>
+        </div>
+
+        <button id="applySettingsBtn" class="btn btn-primary" type="button" style="width:100%">
+          Terapkan &amp; Mulai Pertandingan Baru
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="modal-overlay" aria-hidden="true">
+    <div class="card modal-content">
+      <div class="modal-header">
+        <h2>Cara Bermain Mancala</h2>
+        <button id="closeRulesBtn" class="close-btn" type="button" aria-label="Tutup">&times;</button>
+      </div>
+      <ul class="rules-list">
+        <li>Setiap pemain memiliki <strong>6 lubang kecil</strong> di sisinya dan <strong>1 lumbung besar</strong> di sebelah kanannya.</li>
+        <li>Pada giliranmu, pilih salah satu lubang milikmu yang berisi biji. Semua biji di lubang itu akan ditaburkan <strong>1 per 1 berlawanan arah jarum jam</strong> (lumbung lawan dilewati).</li>
+        <li><strong>Giliran Tambahan:</strong> Jika biji terakhir jatuh tepat di lumbungmu sendiri, kamu langsung mendapat giliran lagi!</li>
+        <li><strong>Tangkapan:</strong> Jika biji terakhir jatuh di lubang kosong milikmu dan lubang lawan tepat di seberangnya berisi biji, semua biji di kedua lubang itu masuk ke lumbungmu.</li>
+        <li><strong>Opsi Tambahan (di Pengaturan):</strong> Coba mode <strong>Congklak (Estafet)</strong> untuk menabur berantai, serta aktifkan <strong>✨ Lubang Emas</strong> (+2 bonus biji) dan <strong>⚡ Lubang Kilat</strong> (giliran ekstra)!</li>
+        <li><strong>Menang:</strong> Permainan berakhir saat 6 lubang salah satu pemain habis. Sisa biji lawan masuk ke lumbungnya, dan pemilik biji terbanyak menang!</li>
+      </ul>
+    </div>
+  </div>
+
+  <script type="module" src="/games/mancala/game.js"></script>
+</body>
+</html>

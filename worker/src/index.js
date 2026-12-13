@@ -26,6 +26,19 @@ import {
   nextDeadline,
   viewFor
 } from './gambar-logic.js';
+import {
+  createMancalaRoom,
+  joinMancala,
+  disconnectMancala,
+  leaveMancala,
+  addMancalaBot,
+  removeMancalaBot,
+  setMancalaSettings,
+  startMancalaGame,
+  backMancalaToLobby,
+  applyMancalaMove,
+  applyNextMancalaBotMove
+} from './mancala-logic.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -69,7 +82,8 @@ export default {
       const roomCode = generateRoomCode(6);
       const id = env.GAME_ROOMS.idFromName(roomCode);
       const stub = env.GAME_ROOMS.get(id);
-      const game = url.searchParams.get('game') === 'gambar' ? 'gambar' : '';
+      const rawGame = url.searchParams.get('game');
+      const game = rawGame === 'gambar' || rawGame === 'mancala' ? rawGame : '';
       await stub.fetch(`https://room.internal/init?code=${roomCode}&game=${game}`, { method: 'POST' });
       console.log(JSON.stringify({ event: 'room_created', roomCode }));
       return jsonResponse({ roomCode }, 201);
@@ -113,7 +127,12 @@ export class GameRoomDurableObject extends DurableObject {
       this.room = JSON.parse(rows[0].payload);
       return this.room;
     }
-    const fresh = game === 'gambar' ? createGambarRoom(fallbackCode) : createInitialRoom(fallbackCode);
+    const fresh =
+      game === 'gambar'
+        ? createGambarRoom(fallbackCode)
+        : game === 'mancala'
+          ? createMancalaRoom(fallbackCode)
+          : createInitialRoom(fallbackCode);
     this.saveRoom(fresh);
     return fresh;
   }
@@ -171,7 +190,12 @@ export class GameRoomDurableObject extends DurableObject {
 
     const room = this.loadRoom(roomCode);
     const isGambar = room.game === 'gambar';
-    const joined = isGambar ? joinGambar(room, playerId, playerName) : joinRoomPlayer(room, playerId, playerName);
+    const isMancala = room.game === 'mancala';
+    const joined = isGambar
+      ? joinGambar(room, playerId, playerName)
+      : isMancala
+        ? joinMancala(room, playerId, playerName)
+        : joinRoomPlayer(room, playerId, playerName);
     if (!joined.ok) {
       return jsonResponse({ error: joined.error }, 409);
     }
@@ -215,6 +239,7 @@ export class GameRoomDurableObject extends DurableObject {
 
     const room = this.loadRoom();
     if (room.game === 'gambar') return this.gambarMessage(ws, room, playerId, data);
+    if (room.game === 'mancala') return this.mancalaMessage(ws, room, playerId, data);
 
     switch (data.type) {
       case 'add_bot': {
@@ -314,6 +339,109 @@ export class GameRoomDurableObject extends DurableObject {
     }
   }
 
+  // ---- Mancala ----
+  async mancalaMessage(ws, room, playerId, data) {
+    switch (data.type) {
+      case 'add_bot': {
+        const res = addMancalaBot(room, playerId);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
+      case 'remove_bot': {
+        const res = removeMancalaBot(room, playerId);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
+      case 'set_settings': {
+        const res = setMancalaSettings(room, playerId, data.settings);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
+      case 'start_game':
+      case 'restart_game': {
+        const res = startMancalaGame(room, playerId);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        await this.processMancalaBotTurns(room);
+        break;
+      }
+
+      case 'back_to_lobby': {
+        const res = backMancalaToLobby(room, playerId);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
+      case 'make_move': {
+        const res = applyMancalaMove(room, playerId, Number(data.pitIndex));
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({
+          type: 'move_applied',
+          room,
+          actorIndex: res.actorIndex,
+          sowPath: res.sowPath,
+          sowSteps: res.sowSteps,
+          extraTurn: res.extraTurn,
+          captured: res.captured,
+          goldenBonus: res.goldenBonus,
+          lightningTriggered: res.lightningTriggered,
+          lastIndex: res.lastIndex,
+          swept: res.swept
+        });
+        await this.processMancalaBotTurns(room);
+        break;
+      }
+
+      case 'leave': {
+        leaveMancala(room, playerId);
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        break;
+      }
+
+      default:
+        this.sendTo(ws, { type: 'error', message: 'Aksi tidak dikenal.' });
+    }
+  }
+
+  async processMancalaBotTurns(room) {
+    let safety = 0;
+    while (safety < 20) {
+      safety += 1;
+      const botRes = applyNextMancalaBotMove(room);
+      if (!botRes) break;
+
+      await new Promise((r) => setTimeout(r, 550));
+      this.saveRoom(room);
+      this.broadcast({
+        type: 'move_applied',
+        room,
+        actorIndex: botRes.actorIndex,
+        sowPath: botRes.sowPath,
+        sowSteps: botRes.sowSteps,
+        extraTurn: botRes.extraTurn,
+        captured: botRes.captured,
+        goldenBonus: botRes.goldenBonus,
+        lightningTriggered: botRes.lightningTriggered,
+        lastIndex: botRes.lastIndex,
+        swept: botRes.swept
+      });
+    }
+  }
+
   // ---- Tebak Gambar Kilat ----
   broadcastGambar(room) {
     const now = Date.now();
@@ -386,6 +514,13 @@ export class GameRoomDurableObject extends DurableObject {
       if (this.ctx.getWebSockets(attachment.playerId).some((s) => s !== ws)) return;
       leaveGambar(room, attachment.playerId, Date.now());
       return this.commitGambar(room);
+    }
+    if (room.game === 'mancala') {
+      disconnectMancala(room, attachment.playerId);
+      this.saveRoom(room);
+      console.log(JSON.stringify({ event: 'player_disconnected', roomCode: room.code, playerId: attachment.playerId }));
+      this.broadcast({ type: 'room_state', room });
+      return;
     }
     disconnectRoomPlayer(room, attachment.playerId);
     this.saveRoom(room);
