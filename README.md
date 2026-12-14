@@ -11,7 +11,7 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
   - Titik lawan yang terkena ledakan langsung **dimakan (diambil alih)** (+1 titik) dan dapat memicu reaksi berantai.
   - Mendukung **Mode Lokal (Manusia / Bot AI)** dan **Mode Online (Room WebSocket)**.
 
-- **EchoBlock** (`games/echoblock/`)
+- **EchoBlock** (`games/echoblock/`) — dibuat oleh ipan
   - Game latih telinga: pola nada diputar tanpa tampilan, pilih kartu piano-roll (SVG) yang cocok.
   - Skor berbasis risiko: pot ronde berkurang setiap kamu memutar ulang pertanyaan atau mendengar kartu.
   - **Mode Solo** (tanpa server) dan **Online Room** (hingga 8 pemain, server-authoritative: kunci jawaban baru dikirim saat reveal).
