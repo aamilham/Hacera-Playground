@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ular Tangga — Hacera Playground</title>
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <link rel="stylesheet" href="/games/ular-tangga/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-left">
+        <a class="btn btn-soft btn-sm" href="/">← Hacera Playground</a>
+        <span class="font-display game-nav-title">Ular Tangga</span>
+        <span id="modeBadge" class="pill pill-sky">Lawan Bot</span>
+      </div>
+      <div class="header-actions">
+        <button id="rulesBtn" class="btn btn-soft btn-sm" type="button">📖 Aturan</button>
+        <button id="restartBtn" class="btn btn-soft btn-sm" type="button">🔄 Ulang</button>
+        <button id="soundToggle" class="btn btn-soft btn-sm" type="button">🔊 Suara Aktif</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container ut-layout">
+    <section class="card hud-card">
+      <div class="mode-switch" role="group" aria-label="Mode permainan">
+        <button id="modeBotBtn" class="mode-btn active" type="button">🤖 Lawan Bot AI</button>
+        <button id="modeLocalBtn" class="mode-btn" type="button">👥 Pemain Lokal</button>
+        <button id="modeOnlineBtn" class="mode-btn" type="button">🌐 Online Room</button>
+      </div>
+      <div id="countSwitch" class="count-switch" role="group" aria-label="Jumlah pemain">
+        <span class="muted-text">Pemain:</span>
+        <button class="seg-btn" type="button" data-count="2">2</button>
+        <button class="seg-btn" type="button" data-count="3">3</button>
+        <button class="seg-btn" type="button" data-count="4">4</button>
+      </div>
+    </section>
+
+    <!-- Online Setup & Lobby -->
+    <section id="onlinePanel" class="card online-card hidden">
+      <div id="onlineJoinView">
+        <div class="online-head">
+          <div>
+            <h2>Mabar Online via Room</h2>
+            <p class="muted-text">Buat room baru atau masukkan kode room dari temanmu (2–4 pemain).</p>
+          </div>
+          <span id="serverHealthPill" class="pill pill-muted">Belum dicek</span>
+        </div>
+
+        <div class="online-form-grid">
+          <label class="field">
+            <span>Nama Kamu</span>
+            <input id="onlineNameInput" class="input" type="text" maxlength="18" placeholder="Misal: Irfan" />
+          </label>
+          <label class="field">
+            <span>Kode Room (untuk gabung)</span>
+            <div class="inline-row">
+              <input id="roomCodeInput" class="input uppercase" type="text" maxlength="8" placeholder="MISAL: ULT724" />
+              <button id="joinRoomBtn" class="btn btn-sky" type="button">Gabung</button>
+            </div>
+          </label>
+        </div>
+
+        <div id="onlineJoinError" class="alert-error hidden"></div>
+
+        <div class="pane-actions">
+          <button id="createRoomBtn" class="btn btn-primary" type="button">✨ Buat Room Baru</button>
+        </div>
+      </div>
+
+      <div id="onlineLobbyView" class="hidden">
+        <div class="online-head">
+          <div>
+            <span class="pill pill-green">● Room Aktif</span>
+            <div class="room-code-display">
+              <span>Kode Room:</span>
+              <strong id="lobbyRoomCode">------</strong>
+            </div>
+          </div>
+          <div class="inline-row">
+            <button id="copyRoomLinkBtn" class="btn btn-soft btn-sm" type="button">📋 Salin Link</button>
+            <button id="leaveRoomBtn" class="btn btn-soft btn-sm" type="button">🚪 Keluar</button>
+          </div>
+        </div>
+
+        <div id="lobbyPlayersList" class="lobby-players-grid"></div>
+
+        <div id="hostControlsBox" class="host-controls hidden">
+          <span class="muted-text">Isi slot kosong dengan Bot (opsional):</span>
+          <div class="inline-row">
+            <button id="addOnlineBotBtn" class="btn btn-soft btn-sm" type="button">+ Tambah Bot</button>
+            <button id="removeOnlineBotBtn" class="btn btn-soft btn-sm" type="button">- Kurangi Bot</button>
+          </div>
+        </div>
+
+        <div id="onlineLobbyError" class="alert-error hidden"></div>
+
+        <div class="pane-actions">
+          <button id="startOnlineBtn" class="btn btn-mint hidden" type="button">🚀 Mulai Pertandingan</button>
+          <span id="waitingHostNote" class="pill pill-amber hidden">Menunggu host memulai permainan...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Section -->
+    <section id="gameSection" class="card board-card">
+      <div id="playersStrip" class="players-strip"></div>
+      <div id="turnStatus" class="turn-banner">Giliran Pemain 1</div>
+
+      <div class="board-wrap" id="boardWrap">
+        <div id="board" class="board" aria-label="Papan Ular Tangga"></div>
+        <svg id="boardArt" class="board-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div id="tokens" class="tokens"></div>
+        <div id="floatNote" class="float-note hidden"></div>
+      </div>
+
+      <div class="controls">
+        <div id="die" class="die" aria-live="polite">🎲</div>
+        <button id="rollBtn" class="btn btn-primary roll-btn" type="button">🎲 Lempar Dadu</button>
+      </div>
+
+      <div id="cardsBox" class="cards-box">
+        <div class="cards-title"><span id="cardsOwner">Kartumu</span> <span class="muted-text">(maks. 1 kartu per giliran)</span></div>
+        <div id="cardsHand" class="cards-hand"></div>
+        <div id="diceChooser" class="dice-chooser hidden">
+          <span class="muted-text">Pilih angka dadu:</span>
+          <div class="inline-row" id="diceChooserBtns"></div>
+        </div>
+      </div>
+
+      <div id="eventFeed" class="event-feed">Lempar dadu untuk memulai!</div>
+
+      <div id="onlineMatchBar" class="online-match-bar hidden">
+        <button id="backToLobbyBtn" class="btn btn-soft btn-sm hidden" type="button">🏠 Kembali ke Lobby</button>
+        <button id="leaveMatchRoomBtn" class="btn btn-soft btn-sm" type="button">🚪 Keluar Room</button>
+      </div>
+
+      <div id="resultBar" class="result-bar hidden">
+        <div id="resultText" class="result-text"></div>
+        <button id="playAgainBtn" class="btn btn-mint" type="button">🔄 Main Lagi</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="modal-overlay" aria-hidden="true">
+    <div class="card modal-content">
+      <div class="modal-header">
+        <h2>Cara Bermain Ular Tangga</h2>
+        <button id="closeRulesBtn" class="close-btn" type="button" aria-label="Tutup">&times;</button>
+      </div>
+      <ul class="rules-list">
+        <li>Lempar dadu dan maju sesuai angkanya. Siapa pertama tepat di petak <strong>100</strong> menang. Kelebihan angka akan memantul mundur.</li>
+        <li><strong>Tangga 🪜</strong> membawamu naik, <strong>ular 🐍</strong> menurunkanmu. Angka <strong>6</strong> memberi giliran tambahan.</li>
+        <li>Mendarat di petak <strong>⭐</strong> memberi 1 kartu power-up (simpan maksimal 2).</li>
+        <li>Pakai <strong>maksimal 1 kartu per giliran</strong>, sebelum melempar dadu:</li>
+        <li class="sub">🎯 <strong>Dadu Pilihan</strong> — pilih hasil dadu 1–6 (menggantikan lemparan).</li>
+        <li class="sub">🛡️ <strong>Perisai</strong> — kebal dari 1 gigitan ular atau jebakan.</li>
+        <li class="sub">🪜 <strong>Tangga Darurat</strong> — langsung maju 3 petak.</li>
+        <li class="sub">🔄 <strong>Tukar Posisi</strong> — tukar tempat dengan lawan terdepan (harus di depanmu).</li>
+        <li class="sub">🐍 <strong>Ular Jebakan</strong> — pasang jebakan di petakmu; lawan yang mendarat di sana mundur 8 petak. Maksimal 1 jebakan aktif per pemain, tidak bisa di petak spesial.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script type="module" src="/games/ular-tangga/game.js"></script>
+</body>
+</html>

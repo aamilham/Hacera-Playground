@@ -39,6 +39,19 @@ import {
   applyMancalaMove,
   applyNextMancalaBotMove
 } from './mancala-logic.js';
+import {
+  createUlarTanggaRoom,
+  joinUlarTangga,
+  disconnectUlarTangga,
+  leaveUlarTangga,
+  addUlarTanggaBot,
+  removeUlarTanggaBot,
+  startUlarTanggaGame,
+  backUlarTanggaToLobby,
+  applyUlarTanggaAction,
+  applyNextUlarTanggaBotAction,
+  advancePastDisconnected
+} from './ular-tangga-logic.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -83,7 +96,7 @@ export default {
       const id = env.GAME_ROOMS.idFromName(roomCode);
       const stub = env.GAME_ROOMS.get(id);
       const rawGame = url.searchParams.get('game');
-      const game = rawGame === 'gambar' || rawGame === 'mancala' ? rawGame : '';
+      const game = rawGame === 'gambar' || rawGame === 'mancala' || rawGame === 'ular-tangga' ? rawGame : '';
       await stub.fetch(`https://room.internal/init?code=${roomCode}&game=${game}`, { method: 'POST' });
       console.log(JSON.stringify({ event: 'room_created', roomCode }));
       return jsonResponse({ roomCode }, 201);
@@ -132,7 +145,9 @@ export class GameRoomDurableObject extends DurableObject {
         ? createGambarRoom(fallbackCode)
         : game === 'mancala'
           ? createMancalaRoom(fallbackCode)
-          : createInitialRoom(fallbackCode);
+          : game === 'ular-tangga'
+            ? createUlarTanggaRoom(fallbackCode)
+            : createInitialRoom(fallbackCode);
     this.saveRoom(fresh);
     return fresh;
   }
@@ -195,7 +210,9 @@ export class GameRoomDurableObject extends DurableObject {
       ? joinGambar(room, playerId, playerName)
       : isMancala
         ? joinMancala(room, playerId, playerName)
-        : joinRoomPlayer(room, playerId, playerName);
+        : room.game === 'ular-tangga'
+          ? joinUlarTangga(room, playerId, playerName)
+          : joinRoomPlayer(room, playerId, playerName);
     if (!joined.ok) {
       return jsonResponse({ error: joined.error }, 409);
     }
@@ -240,6 +257,7 @@ export class GameRoomDurableObject extends DurableObject {
     const room = this.loadRoom();
     if (room.game === 'gambar') return this.gambarMessage(ws, room, playerId, data);
     if (room.game === 'mancala') return this.mancalaMessage(ws, room, playerId, data);
+    if (room.game === 'ular-tangga') return this.ularTanggaMessage(ws, room, playerId, data);
 
     switch (data.type) {
       case 'add_bot': {
@@ -442,6 +460,70 @@ export class GameRoomDurableObject extends DurableObject {
     }
   }
 
+  // ---- Ular Tangga ----
+  async ularTanggaMessage(ws, room, playerId, data) {
+    const lobbyOp = (res) => {
+      if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+      this.saveRoom(room);
+      this.broadcast({ type: 'room_state', room });
+    };
+
+    switch (data.type) {
+      case 'add_bot':
+        return lobbyOp(addUlarTanggaBot(room, playerId));
+      case 'remove_bot':
+        return lobbyOp(removeUlarTanggaBot(room, playerId));
+      case 'back_to_lobby':
+        return lobbyOp(backUlarTanggaToLobby(room, playerId));
+
+      case 'start_game':
+      case 'restart_game': {
+        const res = startUlarTanggaGame(room, playerId);
+        lobbyOp(res);
+        if (res.ok) await this.processUlarTanggaBotTurns(room);
+        break;
+      }
+
+      case 'roll':
+      case 'use_card': {
+        const action = data.type === 'roll'
+          ? { type: 'roll' }
+          : { type: 'card', card: data.card, value: Number(data.value) };
+        const res = applyUlarTanggaAction(room, playerId, action);
+        if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+        this.saveRoom(room);
+        this.broadcast({ type: 'move_applied', room, actorIndex: res.actorIndex, events: res.events });
+        await this.processUlarTanggaBotTurns(room);
+        break;
+      }
+
+      case 'leave': {
+        leaveUlarTangga(room, playerId);
+        advancePastDisconnected(room);
+        this.saveRoom(room);
+        this.broadcast({ type: 'room_state', room });
+        await this.processUlarTanggaBotTurns(room);
+        break;
+      }
+
+      default:
+        this.sendTo(ws, { type: 'error', message: 'Aksi tidak dikenal.' });
+    }
+  }
+
+  async processUlarTanggaBotTurns(room) {
+    let safety = 0;
+    while (safety < 60) {
+      safety += 1;
+      if (!room.gameState || room.status !== 'playing' || !room.players[room.gameState.currentTurn]?.isBot) break;
+      await new Promise((r) => setTimeout(r, 700));
+      const botRes = applyNextUlarTanggaBotAction(room);
+      if (!botRes) break;
+      this.saveRoom(room);
+      this.broadcast({ type: 'move_applied', room, actorIndex: botRes.actorIndex, events: botRes.events });
+    }
+  }
+
   // ---- Tebak Gambar Kilat ----
   broadcastGambar(room) {
     const now = Date.now();
@@ -520,6 +602,15 @@ export class GameRoomDurableObject extends DurableObject {
       this.saveRoom(room);
       console.log(JSON.stringify({ event: 'player_disconnected', roomCode: room.code, playerId: attachment.playerId }));
       this.broadcast({ type: 'room_state', room });
+      return;
+    }
+    if (room.game === 'ular-tangga') {
+      disconnectUlarTangga(room, attachment.playerId);
+      advancePastDisconnected(room);
+      this.saveRoom(room);
+      console.log(JSON.stringify({ event: 'player_disconnected', roomCode: room.code, playerId: attachment.playerId }));
+      this.broadcast({ type: 'room_state', room });
+      await this.processUlarTanggaBotTurns(room);
       return;
     }
     disconnectRoomPlayer(room, attachment.playerId);
