@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EchoBlock — Hacera Playground</title>
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <link rel="stylesheet" href="/games/echoblock/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-left">
+        <a class="btn btn-soft btn-sm" href="/">← Hacera Playground</a>
+        <span class="font-display game-nav-title">EchoBlock</span>
+        <span id="modeBadge" class="pill pill-sky">Solo</span>
+      </div>
+      <div class="header-actions">
+        <button id="stopAudioBtn" class="btn btn-soft btn-sm" type="button">⏹ Stop</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container eb-layout">
+    <!-- Beranda -->
+    <section id="homeView" class="card eb-card">
+      <h2>Dengar, lalu tebak bloknya</h2>
+      <p class="muted-text">Satu pola nada diputar tanpa tampilan. Pilih kartu piano-roll yang cocok dengan yang kamu dengar. Makin sedikit kamu mendengarkan kartu, makin besar skormu.</p>
+
+      <div class="legend" aria-label="Legenda blok">
+        <span><i class="sw sw-pitch"></i> Tinggi blok = nada</span>
+        <span><i class="sw sw-dur"></i> Lebar &amp; celah = durasi &amp; jeda</span>
+        <span><i class="sw sw-vib"></i> Garis ombak 〰️ = vibrato</span>
+        <span><i class="sw sw-chord"></i> Blok bertumpuk = akor</span>
+      </div>
+
+      <label class="field">
+        <span>Nama Kamu</span>
+        <input id="nameInput" class="input" type="text" maxlength="18" placeholder="Misal: Irfan" />
+      </label>
+
+      <div class="pane-actions">
+        <button id="soloBtn" class="btn btn-primary" type="button">🎧 Main Solo</button>
+        <button id="createRoomBtn" class="btn btn-mint" type="button">✨ Buat Room Online</button>
+        <div class="inline-row">
+          <input id="roomCodeInput" class="input uppercase" type="text" maxlength="8" placeholder="KODE ROOM" />
+          <button id="joinRoomBtn" class="btn btn-sky" type="button">Gabung</button>
+        </div>
+        <span id="serverHealthPill" class="pill pill-muted">Server belum dicek</span>
+      </div>
+      <div id="homeError" class="alert-error hidden"></div>
+    </section>
+
+    <!-- Lobby online -->
+    <section id="lobbyView" class="card eb-card hidden">
+      <div class="online-head">
+        <div>
+          <span class="pill pill-green">● Room Aktif</span>
+          <div class="room-code-display"><span>Kode Room:</span> <strong id="lobbyRoomCode">----</strong></div>
+        </div>
+        <div class="inline-row">
+          <button id="copyLinkBtn" class="btn btn-soft btn-sm" type="button">📋 Salin Link</button>
+          <button id="leaveBtn" class="btn btn-soft btn-sm" type="button">🚪 Keluar</button>
+        </div>
+      </div>
+      <div id="lobbyPlayers" class="lobby-players"></div>
+      <div id="lobbyError" class="alert-error hidden"></div>
+      <div class="pane-actions">
+        <button id="startOnlineBtn" class="btn btn-mint hidden" type="button">🚀 Mulai Game</button>
+        <span id="waitHostNote" class="pill pill-amber hidden">Menunggu host memulai...</span>
+      </div>
+    </section>
+
+    <!-- Panel konfigurasi (solo & lobby host) -->
+    <section id="configView" class="card eb-card hidden">
+      <div class="online-head">
+        <h2 id="configTitle">Pengaturan</h2>
+        <div id="presetBtns" class="inline-row"></div>
+      </div>
+      <div id="configGrid" class="config-grid"></div>
+      <div class="pane-actions">
+        <button id="startSoloBtn" class="btn btn-primary hidden" type="button">▶ Mulai Solo</button>
+      </div>
+    </section>
+
+    <!-- Permainan -->
+    <section id="gameView" class="card eb-card hidden">
+      <div class="hud">
+        <span id="hudRound" class="pill pill-sky">Ronde 1/6</span>
+        <span id="hudScore" class="pill pill-green">Skor 0</span>
+        <span id="hudStreak" class="pill pill-amber">Streak 0</span>
+        <span id="hudPot" class="pill pill-muted">Pot 1000</span>
+        <span id="hudLocked" class="hud-locked"></span>
+      </div>
+      <div id="timerBar" class="timer-bar hidden"><div id="timerFill"></div></div>
+
+      <div id="statusBox" class="status-box">🎧 Dengarkan...</div>
+      <div class="question-row">
+        <button id="replayBtn" class="btn btn-sky" type="button">🔁 Putar Ulang</button>
+        <span id="replayInfo" class="muted-text"></span>
+      </div>
+
+      <div id="cards" class="cards"></div>
+      <div id="roundResult" class="round-result hidden"></div>
+      <div class="pane-actions">
+        <button id="nextBtn" class="btn btn-primary hidden" type="button">Ronde Berikutnya →</button>
+      </div>
+    </section>
+
+    <!-- Hasil akhir -->
+    <section id="overView" class="card eb-card hidden">
+      <h2>Hasil Akhir</h2>
+      <div id="podium" class="podium"></div>
+      <div id="overStats" class="over-stats"></div>
+      <div class="pane-actions">
+        <button id="againBtn" class="btn btn-primary" type="button">🔄 Main Lagi</button>
+        <span id="againNote" class="pill pill-amber hidden">Menunggu host...</span>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/games/echoblock/game.js"></script>
+</body>
+</html>

@@ -53,6 +53,21 @@ import {
   advancePastDisconnected
 } from './ular-tangga-logic.js';
 
+import {
+  createEchoblockRoom,
+  joinEchoblock,
+  leaveEchoblock,
+  setEchoblockSettings,
+  startEchoblock,
+  backEchoblockToLobby,
+  playQuestion as echoPlayQuestion,
+  playCard as echoPlayCard,
+  guessEchoblock,
+  tick as echoTick,
+  nextDeadline as echoNextDeadline,
+  viewFor as echoViewFor
+} from './echoblock-logic.js';
+
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function generateRoomCode(length = 6) {
@@ -96,7 +111,7 @@ export default {
       const id = env.GAME_ROOMS.idFromName(roomCode);
       const stub = env.GAME_ROOMS.get(id);
       const rawGame = url.searchParams.get('game');
-      const game = rawGame === 'gambar' || rawGame === 'mancala' || rawGame === 'ular-tangga' ? rawGame : '';
+      const game = rawGame === 'gambar' || rawGame === 'mancala' || rawGame === 'ular-tangga' || rawGame === 'echoblock' ? rawGame : '';
       await stub.fetch(`https://room.internal/init?code=${roomCode}&game=${game}`, { method: 'POST' });
       console.log(JSON.stringify({ event: 'room_created', roomCode }));
       return jsonResponse({ roomCode }, 201);
@@ -147,7 +162,9 @@ export class GameRoomDurableObject extends DurableObject {
           ? createMancalaRoom(fallbackCode)
           : game === 'ular-tangga'
             ? createUlarTanggaRoom(fallbackCode)
-            : createInitialRoom(fallbackCode);
+            : game === 'echoblock'
+              ? createEchoblockRoom(fallbackCode)
+              : createInitialRoom(fallbackCode);
     this.saveRoom(fresh);
     return fresh;
   }
@@ -212,7 +229,9 @@ export class GameRoomDurableObject extends DurableObject {
         ? joinMancala(room, playerId, playerName)
         : room.game === 'ular-tangga'
           ? joinUlarTangga(room, playerId, playerName)
-          : joinRoomPlayer(room, playerId, playerName);
+          : room.game === 'echoblock'
+            ? joinEchoblock(room, playerId, playerName)
+            : joinRoomPlayer(room, playerId, playerName);
     if (!joined.ok) {
       return jsonResponse({ error: joined.error }, 409);
     }
@@ -227,7 +246,9 @@ export class GameRoomDurableObject extends DurableObject {
     server.serializeAttachment({ playerId });
     console.log(JSON.stringify({ event: 'player_joined', roomCode: room.code, playerId, playerName, totalPlayers: room.players.length }));
 
-    if (isGambar) {
+    if (room.game === 'echoblock') {
+      this.commitEchoblock(room);
+    } else if (isGambar) {
       this.commitGambar(room);
       this.sendTo(server, { type: 'strokes', strokes: room.strokes }); // setelah room_state agar tidak terhapus klien
     } else {
@@ -258,6 +279,7 @@ export class GameRoomDurableObject extends DurableObject {
     if (room.game === 'gambar') return this.gambarMessage(ws, room, playerId, data);
     if (room.game === 'mancala') return this.mancalaMessage(ws, room, playerId, data);
     if (room.game === 'ular-tangga') return this.ularTanggaMessage(ws, room, playerId, data);
+    if (room.game === 'echoblock') return this.echoblockMessage(ws, room, playerId, data);
 
     switch (data.type) {
       case 'add_bot': {
@@ -524,6 +546,46 @@ export class GameRoomDurableObject extends DurableObject {
     }
   }
 
+  // ---- EchoBlock ----
+  broadcastEchoblock(room) {
+    const now = Date.now();
+    for (const client of this.ctx.getWebSockets()) {
+      const pid = client.deserializeAttachment()?.playerId;
+      this.sendTo(client, { type: 'room_state', room: echoViewFor(room, pid, now) });
+    }
+  }
+
+  commitEchoblock(room) {
+    this.saveRoom(room);
+    this.broadcastEchoblock(room);
+    const at = echoNextDeadline(room);
+    return at ? this.ctx.storage.setAlarm(Math.max(at, Date.now() + 1)) : this.ctx.storage.deleteAlarm();
+  }
+
+  async echoblockMessage(ws, room, playerId, data) {
+    const now = Date.now();
+    const done = (res) => (res.ok ? this.commitEchoblock(room) : this.sendTo(ws, { type: 'error', message: res.error || 'Aksi ditolak.' }));
+    // Pemutaran suara diizinkan server dulu agar batas putar tidak bisa dilewati klien.
+    const play = (res, kind, index) => {
+      if (!res.ok) return this.sendTo(ws, { type: 'error', message: res.error });
+      this.sendTo(ws, { type: 'play_ok', kind, index });
+      return this.commitEchoblock(room);
+    };
+
+    switch (data.type) {
+      case 'set_settings': return done(setEchoblockSettings(room, playerId, data.settings));
+      case 'start_game':
+      case 'restart_game': return done(startEchoblock(room, playerId, now));
+      case 'back_to_lobby': return done(backEchoblockToLobby(room, playerId));
+      case 'play_question': return play(echoPlayQuestion(room, playerId, now), 'question');
+      case 'play_card': return play(echoPlayCard(room, playerId, data.index, now), 'card', Number(data.index));
+      case 'guess': return done(guessEchoblock(room, playerId, data.index, now));
+      case 'leave': leaveEchoblock(room, playerId, now); return this.commitEchoblock(room);
+      default:
+        this.sendTo(ws, { type: 'error', message: 'Aksi tidak dikenal.' });
+    }
+  }
+
   // ---- Tebak Gambar Kilat ----
   broadcastGambar(room) {
     const now = Date.now();
@@ -578,6 +640,10 @@ export class GameRoomDurableObject extends DurableObject {
 
   async alarm() {
     const room = this.loadRoom();
+    if (room.game === 'echoblock') {
+      echoTick(room, Date.now());
+      return this.commitEchoblock(room);
+    }
     if (room.game !== 'gambar') return;
     if (gambarTick(room, Date.now())) {
       this.saveRoom(room);
@@ -596,6 +662,11 @@ export class GameRoomDurableObject extends DurableObject {
       if (this.ctx.getWebSockets(attachment.playerId).some((s) => s !== ws)) return;
       leaveGambar(room, attachment.playerId, Date.now());
       return this.commitGambar(room);
+    }
+    if (room.game === 'echoblock') {
+      if (this.ctx.getWebSockets(attachment.playerId).some((s) => s !== ws)) return;
+      leaveEchoblock(room, attachment.playerId, Date.now());
+      return this.commitEchoblock(room);
     }
     if (room.game === 'mancala') {
       disconnectMancala(room, attachment.playerId);
