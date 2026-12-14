@@ -10,8 +10,11 @@ import { applyMove, chooseBotMove, createGameState, isValidMove, normalizeSettin
 
 const SEED_COLORS = ['#FF7A70', '#5AA9FF', '#46C97D', '#FFC847', '#A78BFA', '#FB923C'];
 const MAX_VISIBLE_SEEDS = 14;
-const SOW_STEP_MS = 90;
-const BOT_THINK_MS = 420;
+const PICKUP_MS = 400; // pause on the chosen pit before sowing
+const FLY_MS = 320; // one seed flying pit -> pit
+const SOW_GAP_MS = 110;
+const CAPTURE_MS = 700;
+const BOT_THINK_MS = 1000;
 
 const els = {
   modeBadge: document.getElementById('modeBadge'),
@@ -281,6 +284,28 @@ function syncHud() {
   }
 }
 
+function flySeed(fromPit, toPit) {
+  const center = (pit) => {
+    const r = pitEls.get(pit).getBoundingClientRect();
+    return [r.left + r.width / 2 - 8, r.top + r.height / 2 - 8];
+  };
+  const [x0, y0] = center(fromPit);
+  const [x1, y1] = center(toPit);
+  const seed = document.createElement('span');
+  seed.className = 'flying-seed';
+  seed.style.background = SEED_COLORS[toPit % SEED_COLORS.length];
+  document.body.appendChild(seed);
+  const done = seed.animate(
+    [
+      { transform: `translate(${x0}px, ${y0}px) scale(1)` },
+      { transform: `translate(${(x0 + x1) / 2}px, ${(y0 + y1) / 2 - 26}px) scale(1.8)`, offset: 0.5 },
+      { transform: `translate(${x1}px, ${y1}px) scale(1)` }
+    ],
+    { duration: FLY_MS, easing: 'ease-in-out', fill: 'forwards' }
+  ).finished;
+  return done.finally(() => seed.remove());
+}
+
 async function animateMoveResult(prevBoard, nextState, meta, token) {
   isAnimating = true;
   const visualBoard = prevBoard.slice();
@@ -296,21 +321,33 @@ async function animateMoveResult(prevBoard, nextState, meta, token) {
 
   playClick();
 
+  let hand = null; // pit the carried seed is flying from
   for (const step of steps) {
     if (token !== runToken) return;
     if (step.type === 'pickup') {
+      renderBoard(visualBoard, { highlightPit: step.pit });
+      await wait(PICKUP_MS);
+      if (token !== runToken) return;
       visualBoard[step.pit] = 0;
       renderBoard(visualBoard, { highlightPit: step.pit });
+      hand = step.pit;
     } else {
-      await wait(SOW_STEP_MS);
+      await flySeed(hand ?? step.pit, step.pit);
       if (token !== runToken) return;
       visualBoard[step.pit] += 1;
       renderBoard(visualBoard, { highlightPit: step.pit });
       playPlace();
+      hand = step.pit;
+      await wait(SOW_GAP_MS);
     }
   }
 
-  await wait(120);
+  if (meta.captured > 0 && Number.isInteger(meta.lastIndex)) {
+    renderBoard(visualBoard, { capturedPits: [meta.lastIndex, 12 - meta.lastIndex] });
+    await wait(CAPTURE_MS);
+  } else {
+    await wait(250);
+  }
   if (token !== runToken) return;
 
   state = nextState;

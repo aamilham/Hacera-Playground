@@ -639,20 +639,99 @@
   line-height: 1.5;
 }
 
+.flying-seed {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  z-index: 80;
+  pointer-events: none;
+  box-shadow: inset -3px -3px 0 rgba(0, 0, 0, 0.18), 0 6px 10px rgba(0, 0, 0, 0.25);
+}
+
+.pit.sow-hit .pit-count,
+.store.sow-hit .pit-count {
+  animation: count-bump 0.3s ease;
+}
+
+@keyframes count-bump {
+  50% { transform: scale(1.35); }
+}
+
+/* Mobile: board rotated to a vertical layout so pits get big tap targets.
+   Sowing flows down the left column, into the bottom store, up the right column. */
 @media (max-width: 640px) {
+  .site-header {
+    position: static;
+  }
+
+  .header-inner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .header-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .header-actions .btn {
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .mancala-layout {
+    gap: 12px;
+    padding-top: 12px;
+    padding-bottom: 24px;
+  }
+
   .hud-card {
-    padding: 14px;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .mode-switch {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+  }
+
+  .mode-btn {
+    padding: 7px 4px;
+    font-size: 0.78rem;
   }
 
   .scoreboard {
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
     width: 100%;
   }
 
   .turn-banner {
+    grid-column: 1 / -1;
     order: -1;
-    width: 100%;
     text-align: center;
+  }
+
+  .score-pill {
+    padding: 6px 10px;
+    min-width: 0;
+  }
+
+  .score-info {
+    flex: 1;
+    justify-content: space-between;
+    min-width: 0;
+  }
+
+  .score-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .board-card,
@@ -660,46 +739,75 @@
     padding: 12px;
   }
 
+  .board-label-row {
+    display: none;
+  }
+
   .mancala-board {
-    grid-template-columns: 50px 1fr 50px;
-    gap: 7px;
+    grid-template-columns: 1fr;
+    gap: 8px;
     padding: 10px;
     border-radius: 20px;
   }
 
   .pits-center {
+    flex-direction: row;
     gap: 8px;
   }
 
   .pit-row {
-    gap: 5px;
+    flex: 1;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .pit-row-bottom {
+    order: -1;
   }
 
   .pit {
-    min-height: 58px;
+    flex-direction: row;
+    gap: 8px;
+    aspect-ratio: auto;
+    min-height: 54px;
     border-radius: 14px;
-    padding: 4px 2px;
+    padding: 4px 8px;
   }
 
   .store {
-    min-height: 136px;
+    flex-direction: row;
+    min-height: 58px;
     border-radius: 18px;
-    padding: 6px 3px;
+    padding: 6px 12px;
+    gap: 8px;
   }
 
   .seeds-cluster {
-    min-height: 24px;
+    min-height: 0;
+    max-width: 84px;
     gap: 2px;
   }
 
   .seed {
-    width: 7px;
-    height: 7px;
+    width: 9px;
+    height: 9px;
   }
 
   .pit-count {
-    font-size: 0.74rem;
-    padding: 1px 5px;
-    min-width: 20px;
+    margin-top: 0;
+    font-size: 0.82rem;
+    padding: 1px 6px;
+    min-width: 22px;
+    text-align: center;
+  }
+
+  .special-badge {
+    top: -6px;
+    right: 4px;
+  }
+
+  .result-bar {
+    justify-content: center;
+    text-align: center;
   }
 }
