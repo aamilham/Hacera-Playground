@@ -21,6 +21,8 @@ Suffix `_c`: color, `_n`: normal (OpenGL), `_r`: roughness.
 | `worlds/kuil/lantai_*` | Sandstone Blocks 08 | https://polyhaven.com/a/sandstone_blocks_08 | 39 KB |
 | `worlds/kuil/ukir_*` | Large Sandstone Blocks 01 | https://polyhaven.com/a/large_sandstone_blocks_01 | 414 KB |
 | `worlds/kuil/batu_*` | Rock Face 03 | https://polyhaven.com/a/rock_face_03 | 229 KB |
+| `worlds/gunung/ubin_*` | Volcanic Rock Tiles | https://polyhaven.com/a/volcanic_rock_tiles | 169 KB |
+| `worlds/gunung/tebing_*` | Dark Rock | https://polyhaven.com/a/dark_rock | 125 KB |
 
 ## Pictures made from the game
 

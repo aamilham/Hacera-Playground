@@ -262,3 +262,19 @@ export function puffs(list, { light = '#ffd9b0', dark = '#7a5f8f', bright = 1, a
   m.frustumCulled = false; m.renderOrder = 920;
   return m;
 }
+
+/** Flames that face the camera. list: [[x, y, z, size], ...] */
+export function flames(list, { hot = '#fff0a0', mid = '#ff8a1e', cool = '#c81e08', bright = 2.4 } = {}) {
+  const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
+  g.index = q.index; for (const k of ['position', 'uv', 'normal']) g.setAttribute(k, q.attributes[k]);
+  g.setAttribute('aP', new THREE.InstancedBufferAttribute(Float32Array.from(list.flat()), 4)); g.instanceCount = list.length;
+  const m = new THREE.Mesh(g, fxMat({
+    add: true, vpars: 'attribute vec4 aP; varying float vR;', pars: 'uniform vec3 uA, uB, uE; varying float vR;', uniforms: { uA: { value: RGB(hot, bright) }, uB: { value: RGB(mid, bright) }, uE: { value: RGB(cool, bright) } },
+    vert: `vR = fract(aP.x * 0.73 + aP.z * 0.31); vec3 c0 = (M * vec4(aP.xyz, 1.0)).xyz; p = c0 + vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * position.x * aP.w + vec3(0.0, (position.y + 0.42) * aP.w * 1.7, 0.0); M = mat4(1.0);`,
+    frag: `float y = vUv.y, n = nz(vec2(vUv.x * 0.35 + vR, y * 0.28 - uT * 0.55 + vR)).r, m = nz(vec2(vUv.x * 0.7 - vR, y * 0.45 - uT * 0.85)).b;
+      float x = (vUv.x - 0.5) * 2.0 + (n - 0.5) * 1.1 * y; float w = mix(0.62, 0.05, pow(y, 0.8)) * smoothstep(0.0, 0.12, y); float d = sat(1.0 - abs(x) / max(w, 0.01)) * sat(1.25 - y * 1.1 - (m - 0.4) * 1.1);
+      alpha = smoothstep(0.02, 0.4, d); col = mix(uE, mix(uB, uA, smoothstep(0.45, 0.95, d)), smoothstep(0.05, 0.45, d));`
+  }));
+  m.frustumCulled = false; m.renderOrder = 942;
+  return m;
+}

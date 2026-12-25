@@ -227,7 +227,9 @@ export class CourseView {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), fxMat({ add: true, uniforms: { uC: { value: new THREE.Color(c.danger || '#ff4a2a').multiplyScalar(1.6) } }, pars: 'uniform vec3 uC;',
         frag: 'float r = length(vUv - 0.5) * 2.0; float p = fract(-uT * 0.8); alpha = smoothstep(0.06, 0.0, abs(r - 0.93)) + smoothstep(0.05, 0.0, abs(r - p)) * p * 0.7 + smoothstep(1.0, 0.0, r) * 0.18 + step(0.93, max(abs(cos(atan(vUv.y - 0.5, vUv.x - 0.5) * 2.0)), 0.0)) * smoothstep(1.0, 0.98, r) * step(0.75, r) * 0.6; col = uC;' }));
       m.scale.setScalar(s.r); m.position.set(s.x, C.top(s.x, s.z) + 0.06, s.z); m.visible = false; this.root.add(m);
-      return { s, m };
+      const fall = style.strike?.(s); // object that falls from the sky on the target
+      if (fall) { fall.visible = false; this.root.add(fall); }
+      return { s, m, fall, y: m.position.y };
     });
 
     // Cards on the course: ice patches and walls
@@ -282,7 +284,11 @@ export class CourseView {
       c.spin.rotation.y = this.time * 2.4 + i; c.n.position.y = C.coins[i].y + 0.42 + Math.sin(this.time * 2 + i) * 0.06 + (on ? 0 : (1 - c.k) * 1.2);
     });
     const since = st.eventRound ? st.round - st.eventRound : -1;
-    for (const { s, m } of this.targets) m.visible = isOn({ when: s.when || C.hole.event?.flag }, st.flags) && (s.rd === undefined || s.rd === since);
+    for (const { s, m, fall, y } of this.targets) {
+      const left = s.t - (clock - st.t), on = isOn({ when: s.when || C.hole.event?.flag }, st.flags) && (s.rd === undefined || s.rd === since);
+      m.visible = on && left > 0;
+      if (fall && (fall.visible = on && left > 0 && left < 1.6)) { fall.position.set(s.x + left * 7, y + left * 19, s.z + left * 12); fall.rotation.set(left * 5, left * 4, 0); }
+    }
     for (const c of this.cards) { const k = Math.min(1, (this.time - c.userData.born) * 4); c.scale.set(1, c.userData.flat ? 1 : k * (2 - k), 1); if (c.userData.flat) c.scale.set(k, 1, k); }
     this.syncCards(st.extras);
   }

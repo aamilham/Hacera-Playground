@@ -1,4 +1,5 @@
 // Course data of every world. Only the Worker and the tests import this file. A browser loads one world at a time.
 import kuil from './kuil/course.js';
+import gunung from './gunung/course.js';
 
-export const COURSES = [kuil];
+export const COURSES = [kuil, gunung];

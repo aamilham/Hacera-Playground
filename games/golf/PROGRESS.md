@@ -5,9 +5,10 @@
 - Render toolkit (`render/`), sound (`audio.js`), room logic (`room.js`), solo worker (`solo-worker.js`), client (`game.js`)
 - World 1 Kuil Melayang: 3 holes, event, music
 - Online play: golf branches in `worker/src/index.js`, tested with 3 browser sessions against `wrangler dev`
+- World 2 Gunung Api: 3 holes, event, music. It uses only its own folder, plus two new shared effects (flames, falling strikes)
 
 ## Next
-1. World 2, then worlds 3 to 10 in the listed order
+1. Worlds 3 to 10 in the listed order
 2. Tests, home card, cover, README, final measurements
 
 ## Decisions
