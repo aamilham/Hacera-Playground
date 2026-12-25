@@ -1,0 +1,27 @@
+# Golf Rusuh assets
+
+All models, characters, and scenery are procedural. The code in `render/` and `worlds/*/visual.js` builds them at load time.
+All music and sound effects are synthesized in `audio.js`.
+
+## Library
+
+| Name | Source | License | Size |
+| --- | --- | --- | --- |
+| Three.js 0.188.0 (`vendor/three.core.min.js`, `vendor/three.module.min.js`) | https://www.npmjs.com/package/three/v/0.188.0 | MIT (`vendor/LICENSE-three.txt`) | 784 KB (200 KB gzipped) |
+
+The npm package has no minified files. I minified `build/three.core.js` and `build/three.module.js` with esbuild. The code is not changed.
+
+## Textures
+
+Source: Poly Haven. License: CC0 1.0 (https://polyhaven.com/license). I changed the size and converted the files to WebP.
+Suffix `_c`: color, `_n`: normal (OpenGL), `_r`: roughness.
+
+| Files | Asset | Source URL | Size |
+| --- | --- | --- | --- |
+| `worlds/kuil/lantai_*` | Sandstone Blocks 08 | https://polyhaven.com/a/sandstone_blocks_08 | 39 KB |
+| `worlds/kuil/ukir_*` | Large Sandstone Blocks 01 | https://polyhaven.com/a/large_sandstone_blocks_01 | 414 KB |
+| `worlds/kuil/batu_*` | Rock Face 03 | https://polyhaven.com/a/rock_face_03 | 229 KB |
+
+## Pictures made from the game
+
+`hero.webp`, `thumbs/*.webp`, and `worlds/*/art.webp` are screenshots of the game itself.
