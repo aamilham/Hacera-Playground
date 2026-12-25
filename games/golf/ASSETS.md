@@ -25,6 +25,9 @@ Suffix `_c`: color, `_n`: normal (OpenGL), `_r`: roughness.
 | `worlds/gunung/tebing_*` | Dark Rock | https://polyhaven.com/a/dark_rock | 125 KB |
 | `worlds/pasar/ubin_*` | Hexagonal Concrete Paving | https://polyhaven.com/a/hexagonal_concrete_paving | 154 KB |
 | `worlds/pasar/kayu_*` | Old Planks 02 | https://polyhaven.com/a/old_planks_02 | 28 KB |
+| `worlds/laut/lantai_*` | Medieval Blocks 03 | https://polyhaven.com/a/medieval_blocks_03 | 332 KB |
+| `worlds/laut/karang_*` | Coral Fort Wall 02 | https://polyhaven.com/a/coral_fort_wall_02 | 224 KB |
+| `worlds/laut/kayu_*` | Weathered Brown Planks | https://polyhaven.com/a/weathered_brown_planks | 32 KB |
 
 ## Pictures made from the game
 

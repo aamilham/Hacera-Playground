@@ -2,5 +2,6 @@
 import kuil from './kuil/course.js';
 import gunung from './gunung/course.js';
 import pasar from './pasar/course.js';
+import laut from './laut/course.js';
 
-export const COURSES = [kuil, gunung, pasar];
+export const COURSES = [kuil, gunung, pasar, laut];

@@ -12,6 +12,10 @@ export const WORLDS = [
   {
     id: 'pasar', name: 'Pasar Malam', look: 'Lampu neon dan lentera di bawah hujan', tip: 'Masuk ke kabin bawah bianglala untuk naik ke panggung. Gerobak yang lewat mendorong bola.',
     colors: ['#ff3ea5', '#141a3c'], files: { 'kayu_c.webp': 13730, 'kayu_n.webp': 15278, 'ubin_c.webp': 113898, 'ubin_n.webp': 44154 }, js: 80034
+  },
+  {
+    id: 'laut', name: 'Laut Dalam', look: 'Karang berwarna dan kapal karam di dasar laut', tip: 'Arus mendorong bola searah panah. Gelembung besar mengangkat bola ke tempat tinggi.',
+    colors: ['#ff7a6b', '#0a3a5c'], files: { 'karang_c.webp': 102136, 'karang_n.webp': 127728, 'kayu_c.webp': 32290, 'lantai_c.webp': 115010, 'lantai_n.webp': 225368 }, js: 82882
   }
 ];
 export const worldById = (id) => WORLDS.find((w) => w.id === id);
