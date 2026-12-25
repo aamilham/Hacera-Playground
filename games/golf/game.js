@@ -33,7 +33,7 @@ function onEvent(m) {
     if (m.status === 'disconnected' && client && !solo) toast('Sambungan terputus. Menyambung lagi…', 4000);
     return;
   }
-  if (m.type === 'error') return room ? toast(m.message) : fail(m.message);
+  if (m.type === 'error') { if (room) return void (m.message.startsWith('Koneksi') || toast(m.message)); leave(); return fail(solo ? m.message : 'Room tidak bisa dibuka. Periksa kode dan koneksimu. Permainan yang sudah berjalan tidak bisa dimasuki pemain baru.'); }
   if (!m.room) return;
   if (m.room.game !== 'golf') { leave(); return fail('Server online ini belum punya Golf Rusuh, jadi room tidak bisa dipakai. Main lawan bot tetap bisa tanpa server.'); }
   offset = m.room.now - Date.now();

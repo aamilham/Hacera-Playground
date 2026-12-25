@@ -69,7 +69,7 @@ export function joinGolf(room, id, rawName, now) {
 
 export function leaveGolf(room, id, now) {
   const p = room.players.find((q) => q.id === id && human(q));
-  if (!p) return null;
+  if (!p || !p.connected) return null;
   if (room.status === 'lobby') room.players = room.players.filter((q) => q !== p);
   else { p.connected = false; p.shot = null; }
   reassignHost(room);

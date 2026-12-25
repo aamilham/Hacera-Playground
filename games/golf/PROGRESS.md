@@ -4,11 +4,11 @@
 - Engine (`engine.js`), bots (`bots.js`), course helpers (`kit.js`)
 - Render toolkit (`render/`), sound (`audio.js`), room logic (`room.js`), solo worker (`solo-worker.js`), client (`game.js`)
 - World 1 Kuil Melayang: 3 holes, event, music
+- Online play: golf branches in `worker/src/index.js`, tested with 3 browser sessions against `wrangler dev`
 
 ## Next
-1. Online play: branches in `worker/src/index.js`, 3-session test
-2. World 2, then worlds 3 to 10 in the listed order
-3. Tests, home card, cover, README, final measurements
+1. World 2, then worlds 3 to 10 in the listed order
+2. Tests, home card, cover, README, final measurements
 
 ## Decisions
 - One room state machine (`room.js`) serves the Worker and solo play. Solo runs it in a Web Worker.

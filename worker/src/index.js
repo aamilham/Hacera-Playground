@@ -67,6 +67,19 @@ import {
   nextDeadline as echoNextDeadline,
   viewFor as echoViewFor
 } from './echoblock-logic.js';
+import {
+  createGolfRoom,
+  joinGolf,
+  leaveGolf,
+  actGolf,
+  registerCourse,
+  tick as golfTick,
+  nextDeadline as golfNextDeadline,
+  viewFor as golfViewFor
+} from '../../games/golf/room.js';
+import { COURSES } from '../../games/golf/worlds/all-courses.js';
+
+COURSES.forEach(registerCourse);
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -111,7 +124,7 @@ export default {
       const id = env.GAME_ROOMS.idFromName(roomCode);
       const stub = env.GAME_ROOMS.get(id);
       const rawGame = url.searchParams.get('game');
-      const game = rawGame === 'gambar' || rawGame === 'mancala' || rawGame === 'ular-tangga' || rawGame === 'echoblock' ? rawGame : '';
+      const game = rawGame === 'gambar' || rawGame === 'mancala' || rawGame === 'ular-tangga' || rawGame === 'echoblock' || rawGame === 'golf' ? rawGame : '';
       await stub.fetch(`https://room.internal/init?code=${roomCode}&game=${game}`, { method: 'POST' });
       console.log(JSON.stringify({ event: 'room_created', roomCode }));
       return jsonResponse({ roomCode }, 201);
@@ -164,7 +177,9 @@ export class GameRoomDurableObject extends DurableObject {
             ? createUlarTanggaRoom(fallbackCode)
             : game === 'echoblock'
               ? createEchoblockRoom(fallbackCode)
-              : createInitialRoom(fallbackCode);
+              : game === 'golf'
+                ? createGolfRoom(fallbackCode)
+                : createInitialRoom(fallbackCode);
     this.saveRoom(fresh);
     return fresh;
   }
@@ -231,7 +246,9 @@ export class GameRoomDurableObject extends DurableObject {
           ? joinUlarTangga(room, playerId, playerName)
           : room.game === 'echoblock'
             ? joinEchoblock(room, playerId, playerName)
-            : joinRoomPlayer(room, playerId, playerName);
+            : room.game === 'golf'
+              ? joinGolf(room, playerId, playerName, Date.now())
+              : joinRoomPlayer(room, playerId, playerName);
     if (!joined.ok) {
       return jsonResponse({ error: joined.error }, 409);
     }
@@ -248,6 +265,8 @@ export class GameRoomDurableObject extends DurableObject {
 
     if (room.game === 'echoblock') {
       this.commitEchoblock(room);
+    } else if (room.game === 'golf') {
+      this.commitGolf(room);
     } else if (isGambar) {
       this.commitGambar(room);
       this.sendTo(server, { type: 'strokes', strokes: room.strokes }); // setelah room_state agar tidak terhapus klien
@@ -280,6 +299,7 @@ export class GameRoomDurableObject extends DurableObject {
     if (room.game === 'mancala') return this.mancalaMessage(ws, room, playerId, data);
     if (room.game === 'ular-tangga') return this.ularTanggaMessage(ws, room, playerId, data);
     if (room.game === 'echoblock') return this.echoblockMessage(ws, room, playerId, data);
+    if (room.game === 'golf') return this.golfMessage(ws, room, playerId, data);
 
     switch (data.type) {
       case 'add_bot': {
@@ -586,6 +606,25 @@ export class GameRoomDurableObject extends DurableObject {
     }
   }
 
+  // ---- Golf Rusuh ----
+  // out: hasil simulasi satu ronde ({ type, replay }) atau kosong. Replay hanya dikirim, tidak disimpan.
+  commitGolf(room, out) {
+    this.saveRoom(room);
+    const now = Date.now();
+    for (const client of this.ctx.getWebSockets()) {
+      const view = golfViewFor(room, client.deserializeAttachment()?.playerId, now);
+      this.sendTo(client, out?.replay ? { ...out, room: view } : { type: 'room_state', room: view });
+    }
+    const at = golfNextDeadline(room);
+    return at ? this.ctx.storage.setAlarm(Math.max(at, now + 1)) : this.ctx.storage.deleteAlarm();
+  }
+
+  golfMessage(ws, room, playerId, data) {
+    if (data?.type === 'leave') return this.commitGolf(room, leaveGolf(room, playerId, Date.now()));
+    const res = actGolf(room, playerId, data, Date.now());
+    return res.ok ? this.commitGolf(room, res.out) : this.sendTo(ws, { type: 'error', message: res.error });
+  }
+
   // ---- Tebak Gambar Kilat ----
   broadcastGambar(room) {
     const now = Date.now();
@@ -644,6 +683,7 @@ export class GameRoomDurableObject extends DurableObject {
       echoTick(room, Date.now());
       return this.commitEchoblock(room);
     }
+    if (room.game === 'golf') return this.commitGolf(room, golfTick(room, Date.now()));
     if (room.game !== 'gambar') return;
     if (gambarTick(room, Date.now())) {
       this.saveRoom(room);
@@ -667,6 +707,10 @@ export class GameRoomDurableObject extends DurableObject {
       if (this.ctx.getWebSockets(attachment.playerId).some((s) => s !== ws)) return;
       leaveEchoblock(room, attachment.playerId, Date.now());
       return this.commitEchoblock(room);
+    }
+    if (room.game === 'golf') {
+      if (this.ctx.getWebSockets(attachment.playerId).some((s) => s !== ws)) return;
+      return this.commitGolf(room, leaveGolf(room, attachment.playerId, Date.now()));
     }
     if (room.game === 'mancala') {
       disconnectMancala(room, attachment.playerId);
