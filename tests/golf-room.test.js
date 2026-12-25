@@ -8,7 +8,7 @@ const T0 = 1_000_000;
 
 // A room with people (a, b, ...) and a clock that jumps to the next deadline.
 function setup(ids = ['a', 'b'], settings = { quick: true, worlds: ['kuil'] }) {
-  const x = { room: createGolfRoom('gf1234'), now: T0, outs: [] };
+  const x = { room: createGolfRoom('gf1234', 5), now: T0, outs: [] };
   x.act = (id, type, o = {}) => { const r = actGolf(x.room, id, { type, ...o }, x.now); if (r.out?.replay) x.outs.push(r.out); return r; };
   x.next = () => { const at = nextDeadline(x.room); assert.ok(at > 0, `no deadline in ${x.room.phase}`); x.now = Math.max(x.now, at); const o = tick(x.room, x.now); if (o?.replay) x.outs.push(o); return o; };
   x.until = (phase) => { for (let i = 0; i < 80 && x.room.phase !== phase; i++) x.next(); assert.equal(x.room.phase, phase); };
@@ -76,10 +76,10 @@ test('nobody has the world: the room waits longer and does not start', () => {
 
 test('choices are secret until launch', () => {
   const x = aiming(['a', 'b', 'c']);
-  x.room.players[0].cards = ['bom', 'es'];
+  x.room.players[0].cards = ['bom', 'es']; x.room.players[1].cards = ['es'];
   assert.ok(x.shoot('a', { a: 0.777, p: 0.654, d: 1.3, card: { id: 'bom', x: 1.234, z: 2.345 } }).ok);
   const raw = JSON.stringify(x.see('b'));
-  for (const s of ['0.777', '0.654', '1.234', '"shot":{', 'bom']) assert.ok(!raw.includes(s), s);
+  for (const s of ['0.777', '0.654', '1.234', '"shot":{', 'bom', '"salt"', '"seed"']) assert.ok(!raw.includes(s), s);
   for (const id of ['"a"', '"c"']) assert.ok(!raw.includes(`"id":${id}`), 'player ids stay secret');
   assert.equal(x.see('b').players[0].locked, true);
   assert.equal(x.see('b').players[0].cards, 2);
@@ -126,7 +126,8 @@ test('shop: buy with coins, hand limit, and price check', () => {
   assert.equal(x.act('a', 'buy', { index: 7 }).ok, false);
   p.cards = ['es', 'es', 'es']; assert.equal(x.act('a', 'buy', { index: 1 }).ok, false);
   assert.ok(nextDeadline(x.room) - x.now <= TIME.shop);
-  x.act('a', 'ready'); assert.equal(x.room.phase, 'shop'); x.act('b', 'ready'); assert.equal(x.room.phase, 'intro');
+  x.act('a', 'ready', { phase: 'result' }); assert.ok(!x.room.players[0].ready, 'a late message for the old phase');
+  x.act('a', 'ready', { phase: 'shop' }); assert.equal(x.room.phase, 'shop'); x.act('b', 'ready', { phase: 'shop' }); assert.equal(x.room.phase, 'intro');
   assert.equal(x.room.holeNo, 1); assert.equal(p.offers, null);
 });
 
@@ -147,6 +148,33 @@ test('disconnect: a bot plays, the host moves, and a reconnect returns the same 
   x.until('aim'); assert.equal(x.shoot('a').ok, false, 'the client must load the world first');
   x.load('a'); assert.ok(x.shoot('a').ok);
   assert.equal(joinGolf(x.room, 'z', 'Z', x.now).ok, false, 'no new players during a match');
+});
+
+test('a short disconnect keeps a locked shot', () => {
+  const x = aiming(['a', 'b']);
+  x.shoot('a', { a: 1.57, p: 0.12, d: 0 }); leaveGolf(x.room, 'a', x.now);
+  joinGolf(x.room, 'a', 'Ani', x.now + 800); x.load('a');
+  assert.equal(x.see('a').me.shot.p, 0.12);
+  x.shoot('b');
+  assert.equal(x.outs.at(-1).replay.events.find((e) => e.k === 'shot' && e.b === 0).p, 0.12);
+});
+
+test('malformed messages never throw and never change the room', () => {
+  const x = aiming(), bad = { toString: 1, valueOf: 1 }, before = JSON.stringify(x.room);
+  for (const v of [bad, null, [], '1', NaN, {}, true]) {
+    x.act('a', v); x.act('a', 'color', { color: v }); x.act('a', 'buy', { index: v }); x.act('a', 'ready', { phase: v }); x.act('a', 'loaded', { match: v, world: v }); x.act('a', 'set_settings', { settings: v });
+    x.act('a', 'shoot', { round: v, hole: v, shot: v }); x.shoot('a', { a: v, p: v, d: v, card: v });
+    assert.equal(actGolf(x.room, 'a', v, x.now).ok, false);
+  }
+  assert.equal(JSON.stringify(x.room), before);
+});
+
+test('a paused room (no end time) does not move, even when a client reports that it is ready', () => {
+  const x = started(['a', 'b']);
+  x.room.left = 42000; x.room.ends = 0; // solo-worker.js does this when the page is hidden
+  x.load('a', 'b'); assert.equal(x.room.phase, 'loading');
+  x.room.ends = x.now + x.room.left; x.room.left = 0; tick(x.room, x.now);
+  assert.equal(x.room.phase, 'intro'); assert.equal(x.room.ends, x.now + TIME.intro);
 });
 
 test('empty room sleeps without alarms and wakes up on a join', () => {

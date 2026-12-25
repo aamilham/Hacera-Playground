@@ -124,7 +124,11 @@ test('breakable pieces stay broken: fast hit, bomb, scheduled strike, and used f
   const st = at(h, [0, 0]); st.round = 3;
   assert.equal(startEvent(h, st).flag, 'ev');
   assert.equal(startEvent(h, st), null, 'the event starts only once');
-  assert.ok(simulate(h, st, [null], { minT: 1 }).st.broken.glass);
+  st.extras = [{ type: 'es', x: 2, z: 2, r: 1, until: 3 }];
+  const ev = simulate(h, st, [null], { minT: 1 });
+  assert.ok(ev.st.broken.glass);
+  assert.equal(ev.st.extras.length, 1, 'the event does not use up a round of a card');
+  assert.ok(!kinds(simulate(h, ev.st, [null])).includes('strike'), 'rd 0 runs only in the event');
 });
 
 test('tilting floor and bouncy posts move the ball', () => {
@@ -141,6 +145,7 @@ test('hazards: fall, liquid, and rising liquid return the ball to its last dry p
   assert.ok(kinds(r).includes('splash') && r.gains[0].out);
   assert.deepEqual([r.st.balls[0].x, r.st.balls[0].z], [1, 2]);
   assert.ok(kinds(run(make({ floors: [rect(-2, -3, 2, 40, 0, { rail: false })] }), [[1, 2]], [shot(0, 0.8)])).includes('fall'));
+  for (let y = 5; y < 40; y += 0.7) assert.ok(Math.abs(run(make(), [[0, 3, y]], [null], { minT: 5 }).st.balls[0].y - R) < 0.02, `a ball that drops ${y} units lands on the floor`);
   const st = at(h, [0, 9, 1.2]); st.balls[0].homes.push([0, R, 2]); Object.assign(st.balls[0], { y: R, z: 2 }); st.flags.flood = 0;
   const f = simulate(h, st, [null], { minT: 2 });
   assert.equal(f.st.balls[0].z, 9, 'the flooded place is not used again');

@@ -61,7 +61,9 @@ export class View {
   }
 
   resize() {
-    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, dpr = Math.min(devicePixelRatio || 1, this.q.dpr);
+    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, dpr = Math.min(devicePixelRatio || 1, this.q.dpr), size = `${w} ${h} ${dpr} ${this.level}`;
+    if (size === this.size) return;
+    this.size = size;
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false);
     this.w = w; this.h = h;
     this.camera.aspect = w / h; this.camera.fov = w < h ? 58 : 44; this.camera.updateProjectionMatrix();
@@ -76,16 +78,24 @@ export class View {
     const mid = [...this.frames].sort((a, b) => a - b)[60];
     this.frames.length = 0;
     const i = LEVELS.indexOf(this.level);
-    if (mid > 21 && i > 0) this.setQuality(LEVELS[i - 1], true);
+    if (mid <= 21 || i === 0 || (this.capped && mid < 40)) return;
+    // A phone in low power mode shows 30 frames per second, but the picture can still be cheap.
+    if (this.measure() < 14) this.capped = true; else this.setQuality(LEVELS[i - 1], true);
+  }
+
+  // Milliseconds that one frame needs
+  measure() {
+    const gl = this.renderer.getContext(), px = new Uint8Array(4);
+    let ms = 0;
+    for (let i = 0; i < 4; i++) { const t = performance.now(); this.render(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) ms += (performance.now() - t) / 3; }
+    return ms;
   }
 
   // Measure real GPU time for some frames and choose a start level.
   probe() {
     if (!this.auto) return;
-    const gl = this.renderer.getContext(), px = new Uint8Array(4);
-    this.setQuality('high', true);
-    let ms = 0;
-    for (let i = 0; i < 4; i++) { const t = performance.now(); this.render(0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) ms += (performance.now() - t) / 3; }
+    this.setQuality('high', true); this.capped = false;
+    const ms = this.measure();
     this.setQuality(ms < 11 ? 'high' : ms < 26 ? 'medium' : 'low', true);
     this.probeMs = ms;
   }
@@ -94,6 +104,11 @@ export class View {
 
   // files: Map name -> ImageBitmap. visual: the world module.
   async buildWorld(id, course, visual, files, onStep = () => {}) {
+    this.building = true; // the frame loop waits
+    try { return await this.build(id, course, visual, files, onStep); } finally { this.building = false; }
+  }
+
+  async build(id, course, visual, files, onStep) {
     this.dropWorld();
     const textures = [], rand = mulberry(11), view = this;
     const k = {
@@ -135,16 +150,21 @@ export class View {
     group.traverse((o) => { if (o.userData.count) o.geometry.instanceCount = Math.ceil(o.userData.count * this.q.particles); });
     // Compile every shader and upload every texture before the first shot.
     for (const t of textures) this.renderer.initTexture(t);
-    const sample = this.balls.length ? [] : COLORS.map((_, i) => new BallView(this.live, i, true));
+    // One ball of each color stays, so the browser keeps the compiled ball shaders.
+    this.samples ||= COLORS.map((_, i) => new BallView(this.live, i, true));
+    this.samples.forEach((b) => b.visible(true));
     for (let i = 0; i < W.holes.length; i++) {
       this.enterHole(i);
-      await this.renderer.compileAsync(this.scene, this.camera);
+      this.renderer.setRenderTarget(this.post.main); // shaders depend on the output format
+      const ready = this.renderer.compileAsync(this.scene, this.camera);
+      this.renderer.setRenderTarget(null);
+      await ready;
       this.render(0.016);
       await onStep(0.7 + 0.25 * ((i + 1) / W.holes.length));
     }
     this.enterHole(0);
     this.probe();
-    sample.forEach((b) => b.dispose());
+    this.samples.forEach((b) => b.visible(false));
     await onStep(1);
     return W;
   }
@@ -179,6 +199,7 @@ export class View {
 
   enterHole(i) {
     const W = this.world;
+    this.cut();
     W.holes.forEach((h, j) => { h.group.visible = i === j; });
     this.hole = W.holes[i]; this.holeIndex = i; this.clock = 0;
     this.st = { t: 0, round: 1, flags: {}, broken: {}, taken: [], extras: [], balls: [] };
@@ -462,21 +483,22 @@ export class View {
     requestAnimationFrame(this.tick);
     if (this.lost || document.hidden) { this.last = now; return; }
     const ms = now - this.last; this.last = now;
-    if (!this.world || !this.hole) return;
+    if (!this.world || !this.hole || this.building) return;
     this.watch(ms);
-    this.frame(Math.min(0.05, ms / 1000));
+    this.frame(Math.min(0.05, ms / 1000), Math.min(0.25, ms / 1000));
   }
 
-  frame(dt) {
-    if (this.play_) this.stepPlay(dt); else if (this.mode === 'aim' || this.mode === 'fly' || this.mode === 'show') this.stepIdle(dt); else if (this.st.balls.length) this.place(this.st, dt);
+  // real: time since the last frame. A replay must keep up with the room on a slow phone.
+  frame(dt, real = dt) {
+    if (this.play_) this.stepPlay(real); else if (this.mode === 'aim' || this.mode === 'fly' || this.mode === 'show') this.stepIdle(dt); else if (this.st.balls.length) this.place(this.st, dt);
     this.stepCamera(dt);
     this.onEvent('frame', dt);
     this.render(dt);
   }
 
   render(dt) {
-    this.time += dt;
-    G.uFogD.value.w = this.time % 3600;
+    this.time = (this.time + dt) % 3600; // small numbers keep the shader animations smooth
+    G.uFogD.value.w = this.time;
     this.light += (this.lightTo - this.light) * Math.min(1, dt * 3.5);
     G.uDark.value.x = this.light;
     this.sun.intensity = this.sunPower * this.light; this.hemi.intensity = this.hemiPower * (0.12 + 0.88 * this.light); this.scene.environmentIntensity = this.envPower * (0.1 + 0.9 * this.light);

@@ -2,7 +2,7 @@
 import { THREE, G, fxMat, mat } from './gl.js';
 import * as geo from './geo.js';
 import * as fx from './fx.js';
-import { CUP_R, isOn, liquidLevel, pose } from '../engine.js';
+import { CUP_R, isOn, strikeOn, liquidLevel, pose } from '../engine.js';
 
 // ---------- Floor top: clip each polygon to a grid, so that hills are smooth ----------
 
@@ -283,9 +283,8 @@ export class CourseView {
       c.n.visible = c.k > 0.03; c.n.scale.setScalar(on ? c.k : 1 + (1 - c.k) * 0.6);
       c.spin.rotation.y = this.time * 2.4 + i; c.n.position.y = C.coins[i].y + 0.42 + Math.sin(this.time * 2 + i) * 0.06 + (on ? 0 : (1 - c.k) * 1.2);
     });
-    const since = st.eventRound ? st.round - st.eventRound : -1;
     for (const { s, m, fall, y } of this.targets) {
-      const left = s.t - (clock - st.t), on = isOn({ when: s.when || C.hole.event?.flag }, st.flags) && (s.rd === undefined || s.rd === since);
+      const left = s.t - (clock - st.t), on = strikeOn(C.hole, s, st);
       m.visible = on && left > 0;
       if (fall && (fall.visible = on && left > 0 && left < 1.6)) { fall.position.set(s.x + left * 7, y + left * 19, s.z + left * 12); fall.rotation.set(left * 5, left * 4, 0); }
     }

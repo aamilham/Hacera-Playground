@@ -207,7 +207,7 @@ export function waterfall(w, h, { color = '#dff3ff', shade = '#6f9fc8', bright =
     vert: `float k = -position.y / ${h.toFixed(2)}; p.z += sqrt(k + 0.002) * ${out.toFixed(2)}; p.x *= 1.0 + k * 0.35; p.x += sin(k * 9.0 + uT) * 0.04 * k;`,
     frag: `float y = (1.0 - vUv.y); float t = uT * ${(0.55 * speed).toFixed(2)};
       float n = nz(vec2(vUv.x * ${(w * 0.22).toFixed(2)}, y * ${(h * 0.03).toFixed(3)} - t)).r, f = nz(vec2(vUv.x * ${(w * 0.6).toFixed(2)} + 0.3, y * ${(h * 0.05).toFixed(3)} - t * 1.5)).b;
-      float s = smoothstep(0.4, 0.75, n * 0.55 + f * 0.6); col = mix(uB, uA, s * 0.8 + pow(y, 3.0) * 0.5 + smoothstep(0.06, 0.0, y) * 0.6);
+      float s = smoothstep(0.4, 0.75, n * 0.55 + f * 0.6); col = mix(uB, uA, s * 0.8 + pow(sat(y), 3.0) * 0.5 + smoothstep(0.06, 0.0, y) * 0.6);
       float e = min(vUv.x, 1.0 - vUv.x) * 2.0; alpha = smoothstep(0.0, 0.35, e + (n - 0.5) * 0.6) * (0.6 + 0.4 * s) * (1.0 - smoothstep(0.7, 1.0, y + (f - 0.5) * 0.3));`
   }));
   m.renderOrder = 915;
@@ -225,7 +225,7 @@ export function surface(kind, size, y, { deep, mid, light, bright = 1, scale = 0
       vec2 a = q * 2.2 + w * 0.35; float n1 = nz(a + uT * 0.02 * ${sp}).r, n2 = nz(a * 1.9 - uT * 0.026 * ${sp}).b;
       vec3 N = normalize(vec3((n1 - 0.5) * 0.9 + (n2 - 0.5) * 0.6, 1.0, (nz(a.yx + uT * 0.02).r - 0.5) * 0.9));
       float fr = pow(1.0 - sat(dot(N, V)), 4.0); float sp_ = pow(sat(dot(reflect(-V, N), uFogC.xyz)), 220.0);
-      float ca = pow(1.0 - abs(n1 - n2) * 2.0, 9.0);
+      float ca = pow(sat(1.0 - abs(n1 - n2) * 2.0), 9.0);
       col = mix(uDeep, uMid, sat(n1 * 1.2 - 0.2)) + uLight * ca * 0.35 + mix(uFogA.rgb, uFogB.rgb, 0.5) * fr * 0.7 + uFogB.rgb * sp_ * 6.0;`,
     lava: `vec2 q = vWp.xz * ${sc}; vec2 w = vec2(nz(q * 0.8 + uT * 0.006 * ${sp}).r, nz(q * 0.8 + 0.4 - uT * 0.005 * ${sp}).r) - 0.5;
       float n = nz(q * 1.6 + w * 0.7 + uT * 0.004 * ${sp}).r, c = nz(q * 2.4 + w * 0.9).g, d = nz(q * 7.0 + w).b;
@@ -272,7 +272,7 @@ export function flames(list, { hot = '#fff0a0', mid = '#ff8a1e', cool = '#c81e08
     add: true, vpars: 'attribute vec4 aP; varying float vR;', pars: 'uniform vec3 uA, uB, uE; varying float vR;', uniforms: { uA: { value: RGB(hot, bright) }, uB: { value: RGB(mid, bright) }, uE: { value: RGB(cool, bright) } },
     vert: `vR = fract(aP.x * 0.73 + aP.z * 0.31); vec3 c0 = (M * vec4(aP.xyz, 1.0)).xyz; p = c0 + vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * position.x * aP.w + vec3(0.0, (position.y + 0.42) * aP.w * 1.7, 0.0); M = mat4(1.0);`,
     frag: `float y = vUv.y, n = nz(vec2(vUv.x * 0.35 + vR, y * 0.28 - uT * 0.55 + vR)).r, m = nz(vec2(vUv.x * 0.7 - vR, y * 0.45 - uT * 0.85)).b;
-      float x = (vUv.x - 0.5) * 2.0 + (n - 0.5) * 1.1 * y; float w = mix(0.62, 0.05, pow(y, 0.8)) * smoothstep(0.0, 0.12, y); float d = sat(1.0 - abs(x) / max(w, 0.01)) * sat(1.25 - y * 1.1 - (m - 0.4) * 1.1);
+      float x = (vUv.x - 0.5) * 2.0 + (n - 0.5) * 1.1 * y; float w = mix(0.62, 0.05, pow(sat(y), 0.8)) * smoothstep(0.0, 0.12, y); float d = sat(1.0 - abs(x) / max(w, 0.01)) * sat(1.25 - y * 1.1 - (m - 0.4) * 1.1);
       alpha = smoothstep(0.02, 0.4, d); col = mix(uE, mix(uB, uA, smoothstep(0.45, 0.95, d)), smoothstep(0.05, 0.45, d));`
   }));
   m.frustumCulled = false; m.renderOrder = 942;

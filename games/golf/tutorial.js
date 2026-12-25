@@ -2,6 +2,7 @@
 import { CARDS, KNOCK_BONUS, POINTS } from './engine.js';
 
 const $ = (id) => document.getElementById(id);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const T = 7000;
 const BALL = (x, y, c, extra = '') => `<g transform="translate(${x} ${y})"><g>${extra}<ellipse cx="3" cy="17" rx="17" ry="6" fill="#0005"/><circle r="17" fill="${c}"/><circle cx="-5" cy="-6" r="5" fill="#fff9"/></g></g>`;
 const FIELD = '<path d="M40 250L95 40h130l55 210z" fill="#e9c69d"/><path d="M40 250l3-12h234l3 12v14H40z" fill="#9c6b57"/><path d="M52 238L102 50h116l50 188z" fill="none" stroke="#ffcf5e" stroke-width="3"/>';
@@ -27,6 +28,7 @@ export function tutorial(done, sound) {
     if (i >= SCENES.length) return end();
     const [title, text, svg] = SCENES[i];
     $('tutTitle').textContent = title; $('tutText').textContent = text; $('tutStage').innerHTML = `<svg viewBox="20 20 280 300" aria-hidden="true">${svg}</svg>`;
+    if (still) { const s = $('tutStage').firstElementChild; s.setCurrentTime(1.9); s.pauseAnimations(); }
     $('tutDots').innerHTML = SCENES.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'now' : ''}" style="--t:${T}ms"></i>`).join('');
     $('tutNext').textContent = i === SCENES.length - 1 ? 'Ayo Main' : 'Lanjut';
     timer = setTimeout(() => { i++; draw(); }, T);

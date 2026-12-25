@@ -2,10 +2,11 @@
 import * as Room from './room.js';
 
 const ME = 'saya';
-let room, timer, queue = Promise.resolve();
+let room, timer, tries = 0, queue = Promise.resolve();
 
+// A retry needs a new URL, because a browser can remember a failed import.
 async function courses() {
-  for (const id of room.worlds) if (!Room.hasCourse(id)) Room.registerCourse((await import(`./worlds/${id}/course.js`)).default);
+  for (const id of room.worlds) if (!Room.hasCourse(id)) Room.registerCourse((await import(`./worlds/${id}/course.js${tries ? `?r=${tries}` : ''}`)).default);
 }
 
 function send(out) {
@@ -25,10 +26,10 @@ async function handle(d) {
     return send();
   }
   if (d.type === 'pause') { clearTimeout(timer); if (room.ends) { room.left = Math.max(1, room.ends - now); room.ends = 0; } return; }
-  if (d.type === 'resume') { if (room.left) { room.ends = now + room.left; room.left = 0; } return send(); }
+  if (d.type === 'resume') { if (room.left) { room.ends = now + room.left; room.left = 0; } return send(Room.tick(room, now)); }
   const res = Room.actGolf(room, ME, d, now);
   if (!res.ok) return postMessage({ type: 'error', message: res.error });
-  if (d.type === 'start_game') await courses();
+  if (d.type === 'start_game') try { await courses(); } catch (e) { tries++; Room.actGolf(room, ME, { type: 'back_to_lobby' }, now); send(); throw e; }
   send(res.out);
 }
 onmessage = ({ data }) => { queue = queue.then(() => handle(data)).catch((e) => postMessage({ type: 'error', message: `Gagal memuat: ${e.message}` })); };

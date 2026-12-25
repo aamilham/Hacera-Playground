@@ -325,9 +325,15 @@ export function startEvent(hole, st) {
   return e;
 }
 
+// The event is a simulation without shots. It starts at the time of the event flag.
+const inEvent = (hole, st) => Boolean(hole.event) && st.t === st.flags[hole.event.flag];
+
+/** A scheduled explosion runs in one round: rd 0 is the event, 1 is the round after the event round. Without rd it runs every time. */
+export const strikeOn = (hole, s, st) => isOn({ when: s.when || hole.event?.flag }, st.flags) && (s.rd === undefined || (s.rd === st.round - st.eventRound && (s.rd > 0 || inEvent(hole, st))));
+
 export function cleanShot(raw, player) {
   if (!raw || typeof raw !== 'object') return null;
-  const a = Number(raw.a), p = Number(raw.p), d = Number(raw.d || 0);
+  const [a, p, d] = [raw.a, raw.p, raw.d ?? 0].map((v) => (typeof v === 'number' ? v : NaN));
   if (![a, p, d].every(Number.isFinite)) return null;
   const shot = { a: a % (Math.PI * 2), p: clamp(p, 0.04, 1), d: Math.round(clamp(d, 0, MAX_DELAY) * 10) / 10 };
   const c = raw.card;
@@ -477,8 +483,7 @@ export function simulate(hole, st, shots, opts = {}) {
     const c = Math.cos(e.a) * WALL_LEN / 2, s = Math.sin(e.a) * WALL_LEN / 2, y = C.top(e.x, e.z);
     return { e, ax: e.x - c, az: e.z - s, bx: e.x + c, bz: e.z + s, r: 0.18, ya: y, yb: y, lo: -0.3, hi: 0.9, kind: 'tembok', boost: 0 };
   }).map((s) => ({ ...s, card: s.e, e: 0.72 }));
-  const strikes = C.strikes.filter((s) => isOn({ when: s.when || hole.event?.flag }, flags)
-    && (s.rd === undefined || s.rd === st.round - (st.eventRound || st.round))).map((s) => ({ ...s }));
+  const strikes = C.strikes.filter((s) => strikeOn(hole, s, st)).map((s) => ({ ...s })), cinema = inEvent(hole, st) ? 1 : 0;
 
   for (const b of balls) { b.ax = b.x; b.az = b.z; }
 
@@ -600,7 +605,7 @@ export function simulate(hole, st, shots, opts = {}) {
 
     const sp = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
     if (sp > SPEED_CAP) { b.vx *= SPEED_CAP / sp; b.vz *= SPEED_CAP / sp; }
-    if (b.vy > SPEED_CAP) b.vy = SPEED_CAP;
+    b.vy = clamp(b.vy, -18, SPEED_CAP); // a faster fall could pass through a floor in one step
     b.x += b.vx * DT; b.z += b.vz * DT; b.y += b.vy * DT;
 
     // Ride on a moving floor.
@@ -856,7 +861,7 @@ export function simulate(hole, st, shots, opts = {}) {
 
   // ---- New state ----
   const next = { ...st, t: t0 + t + DT, flags, broken, uses, taken: [...taken], finished };
-  next.extras = extras.filter((e) => e.until > st.round);
+  next.extras = extras.filter((e) => e.until > st.round - cinema); // the event does not use up a round
   const supported = (h) => {
     if (h[1] - R < liquidLevel(hole, next.t + 9, flags)) return false;
     return C.floors.some((f) => isOn(f, flags) && !(f.id && broken[f.id]) && !f.S.hazard && inPoly(f.poly, h[0], h[2], 0) && Math.abs(C.height(f, h[0], h[2]) + R - h[1]) < 0.4);

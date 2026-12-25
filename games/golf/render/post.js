@@ -5,7 +5,7 @@ const VERT = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_
 const pass = (frag, uniforms, o = {}) => new THREE.RawShaderMaterial({
   glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms,
   vertexShader: 'in vec3 position; out vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: `precision highp float; in vec2 vUv; out vec4 o; ${frag}`, ...o
+  fragmentShader: `precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; ${frag}`, ...o
 });
 const u = (value) => ({ value });
 

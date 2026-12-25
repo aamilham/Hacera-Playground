@@ -14,7 +14,7 @@
 //   carries  { at: [x, z], r, path: [[x, y, z]], time, out: [vx, vy, vz], every, open, phase }
 //   pads     { x, z, r, up, keep }
 //   switches { x, z, r, flag, mode: 'toggle' | 'on' }
-//   strikes  { t, x, z, r, power, rd }: scheduled explosions after the event
+//   strikes  { t, x, z, r, power, rd }: scheduled explosions. rd 0: in the event, 1: in the round after the event round, none: every round
 //   liquid   { y, kind, rise: { to, dur, when } }: a ball below the level is in a hazard
 //   bumps    { x, z, r, h }: smooth hills (h > 0) and bowls (h < 0)
 //   coins    [[x, z, y?]]

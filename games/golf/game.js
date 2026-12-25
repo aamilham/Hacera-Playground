@@ -21,7 +21,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let view = null, client = null, solo = false;
 let room = null; // what the screen shows
 let next = null; // newer state that waits for the replay to end
-let offset = 0, built = '', building = '', aim = null, placing = null, drag = null, sent = false, replays = [], replaying = false, key = '';
+let offset = 0, built = '', building = '', aim = null, placing = null, drag = null, sent = false, replays = [], replaying = false, key = '', lostAt = 0, created = false;
 const me = () => room?.players[room.you], active = () => room?.status === 'playing' && built === room.worlds[Math.floor(room.holeNo / 3)];
 const myBall = () => room?.st?.balls[room.you];
 const left = () => (room.ends ? room.ends - (Date.now() + offset) : 0);
@@ -30,12 +30,18 @@ const left = () => (room.ends ? room.ends - (Date.now() + offset) : 0);
 
 function onEvent(m) {
   if (m.type === 'connection') {
-    if (m.status === 'disconnected' && client && !solo) toast('Sambungan terputus. Menyambung lagi…', 4000);
+    if (m.status === 'connected') { lostAt = 0; sent = false; }
+    if (m.status !== 'disconnected' || !client || solo || document.hidden) return;
+    lostAt ||= Date.now();
+    // RoomSocketClient stops after 5 tries. Continue for 30 s in total.
+    if (client.reconnectAttempts >= 5) { if (Date.now() - lostAt > 30000) { leave(); return fail('Sambungan terputus. Gabung lagi dengan kode yang sama.'); } client.reconnectAttempts = 4; }
+    toast('Sambungan terputus. Menyambung lagi…', 4000);
     return;
   }
   if (m.type === 'error') { if (room) return void (m.message.startsWith('Koneksi') || toast(m.message)); leave(); return fail(solo ? m.message : 'Room tidak bisa dibuka. Periksa kode dan koneksimu. Permainan yang sudah berjalan tidak bisa dimasuki pemain baru.'); }
   if (!m.room) return;
-  if (m.room.game !== 'golf') { leave(); return fail('Server online ini belum punya Golf Rusuh, jadi room tidak bisa dipakai. Main lawan bot tetap bisa tanpa server.'); }
+  for (const p of m.room.players) { p.color = Number(p.color); p.score = Number(p.score); p.holes = p.holes?.map(Number); } // these values go into HTML
+  if (m.room.game !== 'golf') { leave(); return fail(created ? 'Server online ini belum punya Golf Rusuh, jadi room tidak bisa dipakai. Main lawan bot tetap bisa tanpa server.' : 'Room Golf Rusuh dengan kode itu tidak ada. Periksa kodenya. Kalau kodenya benar, server online ini belum punya Golf Rusuh.'); }
   offset = m.room.now - Date.now();
   if (m.replay && active()) return startReplay(m);
   if (replaying && m.room.phase === 'roll') { next = m.room; return; }
@@ -61,8 +67,7 @@ function apply(r) {
     view.holeKey = `${r.match}|${r.holeNo}`; replays = []; aim = null;
     view.enterHole(r.holeNo % 3); view.setPlayers(r.players.map((p, i) => ({ color: p.color, me: i === r.you }))); makeTags();
   }
-  if (!replaying && (fresh || r.phase !== 'result')) view.setState(structuredClone(r.st));
-  if (fresh) enterPhase(old);
+  if (fresh) { view.setState(structuredClone(r.st)); enterPhase(); } else if (r.phase === 'shop') shop();
   drawHud();
 }
 
@@ -70,6 +75,7 @@ function hole() { return view.hole.C.hole; }
 
 function enterPhase() {
   const r = room, ev = hole().event;
+  drag = null; $('hud').classList.remove('aiming');
   show('result', r.phase === 'result'); show('shop', r.phase === 'shop'); show('skipBtn', r.phase === 'intro');
   $('skipBtn').disabled = false; $('skipBtn').textContent = 'Lewati'; view.liftTo = r.phase === 'result' || r.phase === 'shop' ? 0.2 : 0; view.hold = null; view.showAim(null);
   sound.slow(false); sound.setLevel(r.phase === 'roll' || r.phase === 'event' ? 1 : 0); hint('');
@@ -96,7 +102,7 @@ function startReplay(m) {
   enterPhase(); replays[room.st.round] = m.replay;
   const st = view.st;
   if (m.type === 'event') {
-    const e = hole().event; view.st = { ...st, flags: { ...st.flags, [e.flag]: m.room.st.flags[e.flag] } };
+    const e = hole().event; view.st = { ...st, round: room.st.round, eventRound: room.st.round, flags: { ...st.flags, [e.flag]: m.room.st.flags[e.flag] } };
     banner(e.name, e.text, 'bad', 3000); sound.sfx('warn'); buzz([90, 50, 90, 50, 160]);
   } else { banner('Luncurkan!', '', 'good', 700); sound.sfx('go'); }
   view.hold = null;
@@ -108,7 +114,7 @@ function startReplay(m) {
 function onView(k, e) {
   if (k === 'frame') return frame(e);
   if (k === 'lost') return toast('Grafik terhenti. Memulihkan…', 6000);
-  if (k === 'restored') { built = ''; if (room?.status === 'playing') loadWorld(room.worlds[Math.floor(room.holeNo / 3)], Math.floor(room.holeNo / 3)); return; }
+  if (k === 'restored') { built = ''; key = ''; replaying = false; if (room?.status === 'playing') apply(next || room); return; }
   if (!room) return;
   const b = view.balls[e?.b], pan = b ? (view.screen(b.x, b.y, b.z).x / view.w) * 1.6 - 0.8 : 0, mine = e?.b === room.you || e?.c === room.you || e?.on === room.you, cine = view.mode === 'cine';
   const v = k === 'shot' ? e.p : e.v ?? 0;
@@ -133,7 +139,7 @@ function frame() {
     if (s !== lastTick && s <= 5 && s > 0) sound.sfx('tick');
     lastTick = s;
     // A shot that is drawn but not locked still counts when the time ends.
-    if (ms < 260 && aim && !sent && !drag && !me().shot) lock();
+    if (ms < 260 && aim && !sent && !(drag?.aim && drag.on === false) && !me().shot) lock();
   }
   if (room.phase === 'shop') $('shopDone').textContent = room.players[room.you]?.ready ? `Menunggu… ${s}` : `Siap · ${s}`;
   if (view.slowmo !== wasSlow) { wasSlow = view.slowmo; sound.slow(wasSlow); }
@@ -182,14 +188,15 @@ function drawHud() {
   $('dock').classList.toggle('off', !can); $('delayRow').classList.toggle('off', !aim || locked);
   $('hand').innerHTML = (r.me?.cards || []).map((id, i) => `<button type="button" class="card k-${id}${aim?.slot === i || placing?.slot === i ? ' on' : ''}" data-slot="${i}" ${locked ? 'disabled' : ''} aria-label="Kartu ${CARDS[id].name}: ${CARDS[id].text}">${icon(id)}${CARDS[id].name}</button>`).join('');
   $('fireBtn').className = locked ? 'locked' : aim?.p ? 'ready' : ''; $('fireBtn').textContent = locked ? 'Terkunci · Ubah?' : aim?.p ? 'Kunci Tembakan' : 'Tarik bola untuk bidik';
-  $('cancelBtn').hidden = !aim || locked; $('delayOut').textContent = `${num(aim?.d || 0)} d`;
+  $('cancelBtn').hidden = !aim || locked; $('delayOut').textContent = `${num(aim?.d || 0)} d`; $('delay').value = aim?.d || 0;
 }
 
 function setAim(a) { aim = a; view.hold = a ? a.d : null; view.showAim(a?.p ? a : null); drawHud(); }
 
 function lock() {
   if (!aim?.p || room.phase !== 'aim') return;
-  sent = true; client.send('shoot', { round: room.st.round, hole: room.holeNo, shot: { a: aim.a, p: aim.p, d: aim.d, card: aim.card } });
+  if (!client.send('shoot', { round: room.st.round, hole: room.holeNo, shot: { a: aim.a, p: aim.p, d: aim.d, card: aim.card } })) return;
+  sent = true;
   sound.sfx('lock'); buzz(20); store.set('aimed', '1'); hint('');
 }
 
@@ -225,7 +232,7 @@ const fingers = new Map();
 function down(e) {
   if (!room?.st || !view) return;
   sound.unlock(); fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  if (fingers.size === 2) { if (drag?.aim) setAim(drag.old); drag = { pinch: spread() }; $('hud').classList.remove('aiming'); return; }
+  if (fingers.size >= 2) { if (drag?.aim) setAim(drag.old); drag = { pinch: spread() }; $('hud').classList.remove('aiming'); return; }
   try { $('view').setPointerCapture(e.pointerId); } catch { /* pointer is gone */ }
   const can = room.phase === 'aim' && !myBall()?.done && !me().shot && me().loaded, b = can && view.balls[room.you], p = b && view.screen(b.x, b.y, b.z);
   if (can && placing) { drag = { tap: true, x: e.clientX, y: e.clientY }; return; }
@@ -250,7 +257,7 @@ function release(e) {
   if (!fingers.delete(e.pointerId) || !drag) return;
   const d = drag; if (fingers.size) return;
   drag = null; $('hud').classList.remove('aiming');
-  if (d.tap) return place(e.clientX, e.clientY);
+  if (d.tap) return e.type === 'pointercancel' ? undefined : place(e.clientX, e.clientY);
   if (!d.aim) return;
   if (!d.on || e.type === 'pointercancel') { hint(''); return setAim(d.on === false ? null : d.old); }
   setAim(aim); hint(store.get('aimed') === '1' ? '' : 'Atur jeda atau pakai kartu, lalu kunci'); buzz(12);
@@ -260,7 +267,7 @@ canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermo
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); view?.zoom(e.deltaY > 0 ? 1.08 : 0.93); }, { passive: false });
 for (const t of ['touchmove', 'gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, (e) => { if (e.target === canvas || t[0] === 'g') e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
-for (const id of ['skipBtn', 'resultSkip']) $(id).onclick = () => { client.send('ready'); $(id).disabled = true; $(id).textContent = 'Menunggu…'; sound.sfx('tap'); };
+for (const id of ['skipBtn', 'resultSkip']) $(id).onclick = () => { client.send('ready', { phase: room.phase }); $(id).disabled = true; $(id).textContent = 'Menunggu…'; sound.sfx('tap'); };
 
 // ---------- Result, shop, and final screens ----------
 
@@ -285,12 +292,12 @@ function shop() {
   $('shopDone').disabled = me().ready;
 }
 $('offers').onclick = (e) => { const b = e.target.closest('.offer'); if (b && !b.disabled) { client.send('buy', { index: Number(b.dataset.i) }); sound.sfx('buy'); } };
-$('shopDone').onclick = () => { client.send('ready'); sound.sfx('tap'); };
+$('shopDone').onclick = () => { client.send('ready', { phase: room.phase }); sound.sfx('tap'); };
 
 function over(old) {
   const r = room, order = [...r.players].sort((a, b) => b.score - a.score);
   show('hud', false); show('result', false); show('shop', false); show('load', false); show('home', false); show('lobby', false); show('over'); tags.forEach((t) => { t.el.style.opacity = 0; });
-  if (view?.hole) { view.liftTo = 0.22; view.setMode('show', { ...cupCam(15, 0.1), pitch: 0.3 }); }
+  if (view?.hole) { view.cut(); view.liftTo = 0.22; view.setMode('show', { ...cupCam(15, 0.1), pitch: 0.3 }); }
   $('podium').innerHTML = [order[1], order[0], order[2]].map((p, i) => (p ? `<div class="stand" style="animation-delay:${[0.35, 0.7, 0.1][i]}s">${ball(p.color)}<p>${esc(p.name)}</p><div style="height:${[92, 128, 66][i]}px">${[2, 1, 3][i]}<small>${p.score} poin</small></div></div>` : '<div></div>')).join('');
   $('card').innerHTML = `<tr><th>Pemain</th>${order[0].holes.map((_, i) => `<th>${i + 1}</th>`).join('')}<th>Jatuhkan</th><th>Total</th></tr>${order.map((p) => `<tr><td>${ball(p.color)}${esc(p.name)}</td>${order[0].holes.map((_, i) => `<td>${p.holes[i] || '–'}</td>`).join('')}<td>${p.stats.knocks}</td><td><b>${p.score}</b></td></tr>`).join('')}`;
   $('againBtn').disabled = r.host !== r.you; $('againBtn').textContent = r.host === r.you ? 'Main Lagi' : 'Menunggu host…';
@@ -301,7 +308,7 @@ $('againBtn').onclick = () => client.send('back_to_lobby');
 // ---------- Home and lobby ----------
 
 function fail(t) { $('homeError').textContent = t; show('homeError', !!t); show('home'); show('lobby', false); show('load', false); busy(false); }
-const busy = (b) => { for (const id of ['soloBtn', 'createBtn']) $(id).disabled = b; };
+const busy = (b) => { for (const e of [$('soloBtn'), $('createBtn'), $('joinForm').querySelector('button')]) e.disabled = b; };
 
 function lobby() {
   const r = room, host = r.host === r.you, s = r.settings, max = s.quick ? 1 : 2;
@@ -341,23 +348,24 @@ class SoloClient {
 }
 
 function begin(online, code) {
-  solo = !online; room = null; next = null; key = ''; show('homeError', false);
-  const o = { workerBaseUrl: getWorkerBaseUrl(), roomCode: code, playerId: getOrCreatePlayerId(), playerName: playerName(), onEvent };
-  client = online ? new RoomSocketClient(o) : new SoloClient(o); client.connect();
-  if (online) { const c = client; setTimeout(() => { if (client === c && !room) { leave(); fail('Room tidak bisa dibuka. Periksa kodenya, atau coba lagi sebentar lagi. Permainan yang sudah berjalan tidak bisa dimasuki pemain baru.'); } }, 9000); }
+  client?.close(); // only one client can be open
+  solo = !online; room = null; next = null; key = ''; lostAt = 0; show('homeError', false);
+  const o = { workerBaseUrl: getWorkerBaseUrl(), roomCode: code, playerId: getOrCreatePlayerId(), playerName: playerName(), onEvent: (m) => { if (client === c) onEvent(m); } }, c = online ? new RoomSocketClient(o) : new SoloClient(o);
+  client = c; c.connect();
+  if (online) { setTimeout(() => { if (client === c && !room) { leave(); fail('Room tidak bisa dibuka. Periksa kodenya, atau coba lagi sebentar lagi. Permainan yang sudah berjalan tidak bisa dimasuki pemain baru.'); } }, 9000); }
 }
 const first = (f) => () => { sound.unlock(); sound.sfx('tap'); if (store.get('tutorial') === '1') return f(); tutorial(() => { store.set('tutorial', '1'); f(); }, sound); };
 $('soloBtn').onclick = first(() => { busy(true); begin(false); });
 $('createBtn').onclick = first(async () => {
   busy(true);
-  try { const { roomCode } = await createOnlineRoom(getWorkerBaseUrl(), 'golf'); begin(true, roomCode); } catch { fail('Server room tidak bisa dihubungi. Main lawan bot tetap bisa.'); }
+  try { const { roomCode } = await createOnlineRoom(getWorkerBaseUrl(), 'golf'); created = true; begin(true, roomCode); } catch { fail('Server room tidak bisa dihubungi. Main lawan bot tetap bisa.'); }
 });
-$('joinForm').onsubmit = (e) => { e.preventDefault(); const c = $('codeInput').value.trim().toUpperCase(); if (!/^[A-Z0-9]{4,10}$/.test(c)) return fail('Kode room berisi 4 sampai 10 huruf atau angka.'); first(() => { busy(true); begin(true, c); })(); };
+$('joinForm').onsubmit = (e) => { e.preventDefault(); const c = $('codeInput').value.trim().toUpperCase(); if (!/^[A-Z0-9]{4,10}$/.test(c)) return fail('Kode room berisi 4 sampai 10 huruf atau angka.'); first(() => { busy(true); created = false; begin(true, c); })(); };
 
 function leave() {
   if (client && !solo) client.send('leave');
-  client?.close(); client = null; room = null; next = null; key = ''; replaying = false; aim = null; drag = null;
-  view?.stop(); if (view) view.holeKey = ''; sound.play(null); sound.slow(false);
+  client?.close(); client = null; room = null; next = null; key = ''; building = ''; replaying = false; aim = null; drag = null;
+  view?.stop(); view?.cut(); if (view) view.holeKey = ''; sound.play(null); sound.slow(false);
   for (const id of ['lobby', 'hud', 'load', 'result', 'shop', 'over']) show(id, false);
   $('labels').querySelectorAll('.tag, .pop, #hand-guide').forEach((e) => e.remove()); $('cup').style.opacity = 0; tags = []; $('banner').innerHTML = ''; $('settings').close(); show('home'); busy(false);
   history.replaceState(null, '', location.pathname);
@@ -368,10 +376,13 @@ for (const id of ['lobbyBack', 'loadLeave', 'overLeave', 'leaveBtn']) $(id).oncl
 
 function loadPlayers() { $('loadPlayers').innerHTML = room.players.filter((p) => !p.bot).map((p) => `<li class="${p.loaded ? '' : 'wait'}">${ball(p.color)}${esc(p.name)} </li>`).join(''); show('loadPlayers', !solo); }
 
+let builds = Promise.resolve(); // one build at a time
+
 async function loadWorld(id, n) {
   if (building === id) return loadPlayers();
   building = id;
-  const w = worldById(id), match = room.match, ok = () => client && room?.match === match && room.status === 'playing';
+  // The player can leave, or start another match, while this world loads.
+  const w = worldById(id), c = client, ok = () => client === c && building === id && room?.status === 'playing' && room.worlds[Math.floor(room.holeNo / 3)] === id;
   show('load'); show('hud', false); show('result', false); show('shop', false); show('retryBtn', false);
   document.documentElement.style.setProperty('--hot', w.colors[0]); document.documentElement.style.setProperty('--deep', w.colors[1]);
   $('loadArt').style.backgroundImage = `url(/games/golf/worlds/${id}/art.webp)`;
@@ -380,19 +391,25 @@ async function loadWorld(id, n) {
   bar(0, 'Mengunduh dunia…');
   try {
     const d = await downloadWorld(id, (p) => { if (building === id) bar(p * 0.6, `Mengunduh ${num(p * mb)} dari ${num(mb)} MB`); });
-    if (!ok()) { building = ''; return; }
+    const job = builds.then(async () => {
+    if (!ok() || built === id) return;
     view ||= window.golfView = new View(canvas, { reduced, onEvent: onView, onQuality: (q, a) => { if (a) $('quality').title = q; } });
     const q = store.get('quality') || 'auto'; view.auto = q === 'auto'; if (q !== 'auto') view.setQuality(q);
-    built = ''; view.holeKey = '';
+    built = ''; key = ''; view.holeKey = '';
     const files = await d.open();
     await view.buildWorld(id, d.course, d.visual, files, async (p) => { bar(0.6 + p * 0.4, p < 0.7 ? 'Membangun lapangan…' : 'Menyiapkan cahaya…'); await new Promise((f) => setTimeout(f)); });
-    built = id; building = '';
-    if (!ok()) return;
-    apply(room);
+    built = id;
+    });
+    builds = job.catch(() => {});
+    await job;
+    if (client !== c || building !== id) return;
+    building = '';
+    if (room?.status === 'playing') apply(room);
     // Download the next world while this one is played. It stays compressed until it is needed.
-    const after = room.worlds[n + 1]; if (after) setTimeout(() => { if (ok()) downloadWorld(after).catch(() => {}); }, 6000);
+    const after = room.worlds[n + 1]; if (after) setTimeout(() => { if (client === c && room?.status === 'playing') downloadWorld(after).catch(() => {}); }, 6000);
   } catch (e) {
-    console.warn('World failed to load', id, e); building = ''; bar(0, 'Unduhan gagal. Periksa koneksi internetmu.'); show('retryBtn');
+    console.warn('World failed to load', id, e); if (!ok()) return;
+    building = ''; bar(0, 'Unduhan gagal. Periksa koneksi internetmu.'); show('retryBtn');
     $('retryBtn').onclick = () => { if (room) apply(room); };
   }
 }

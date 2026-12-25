@@ -619,8 +619,14 @@ export class GameRoomDurableObject extends DurableObject {
     return at ? this.ctx.storage.setAlarm(Math.max(at, now + 1)) : this.ctx.storage.deleteAlarm();
   }
 
+  // Pemain yang masih punya socket lain (tab lain, atau sudah tersambung lagi) tidak keluar.
+  golfLeave(ws, room, playerId) {
+    if (this.ctx.getWebSockets(playerId).some((s) => s !== ws)) return;
+    return this.commitGolf(room, leaveGolf(room, playerId, Date.now()));
+  }
+
   golfMessage(ws, room, playerId, data) {
-    if (data?.type === 'leave') return this.commitGolf(room, leaveGolf(room, playerId, Date.now()));
+    if (data?.type === 'leave') return this.golfLeave(ws, room, playerId);
     const res = actGolf(room, playerId, data, Date.now());
     return res.ok ? this.commitGolf(room, res.out) : this.sendTo(ws, { type: 'error', message: res.error });
   }
@@ -683,7 +689,11 @@ export class GameRoomDurableObject extends DurableObject {
       echoTick(room, Date.now());
       return this.commitEchoblock(room);
     }
-    if (room.game === 'golf') return this.commitGolf(room, golfTick(room, Date.now()));
+    if (room.game === 'golf') {
+      // Tanpa socket (misalnya setelah deploy), room tidur dan tidak memasang alarm lagi.
+      if (!this.ctx.getWebSockets().length) for (const p of [...room.players]) if (!p.bot) leaveGolf(room, p.id, Date.now());
+      return this.commitGolf(room, golfTick(room, Date.now()));
+    }
     if (room.game !== 'gambar') return;
     if (gambarTick(room, Date.now())) {
       this.saveRoom(room);
@@ -708,10 +718,7 @@ export class GameRoomDurableObject extends DurableObject {
       leaveEchoblock(room, attachment.playerId, Date.now());
       return this.commitEchoblock(room);
     }
-    if (room.game === 'golf') {
-      if (this.ctx.getWebSockets(attachment.playerId).some((s) => s !== ws)) return;
-      return this.commitGolf(room, leaveGolf(room, attachment.playerId, Date.now()));
-    }
+    if (room.game === 'golf') return this.golfLeave(ws, room, attachment.playerId);
     if (room.game === 'mancala') {
       disconnectMancala(room, attachment.playerId);
       this.saveRoom(room);

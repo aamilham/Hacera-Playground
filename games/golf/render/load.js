@@ -1,5 +1,7 @@
 // World download with real progress. One download for each world and session. The browser cache keeps the files.
 import { worldById, worldBytes } from '../worlds/index.js';
+import '../kit.js'; // worlds import these two. Loaded here, a failed world download cannot break them.
+import './props.js';
 
 const BASE = new URL('../worlds/', import.meta.url).href;
 const cache = new Map(); // id -> job

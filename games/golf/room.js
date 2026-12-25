@@ -15,13 +15,14 @@ const courses = new Map();
 export const registerCourse = (c) => courses.set(c.id, c);
 export const hasCourse = (id) => courses.has(id);
 
-export function createGolfRoom(code) {
+// salt: random number that never leaves the room. Without it, a client could calculate the cards of the others.
+export function createGolfRoom(code, salt = Math.floor(Math.random() * 2 ** 32)) {
   return {
     code: String(code || '').toUpperCase(), game: 'golf',
     status: 'lobby', // lobby | playing | over
     phase: null, // loading | intro | event | aim | roll | result | shop (when status is playing)
     hostId: null, players: [], settings: { worlds: [], quick: false },
-    match: 0, seed: 1, worlds: [], holeNo: 0, st: null, best: null, ends: 0, left: 0, solo: false
+    match: 0, salt, seed: 1, worlds: [], holeNo: 0, st: null, best: null, ends: 0, left: 0, solo: false
   };
 }
 
@@ -37,6 +38,7 @@ const holeCount = (room) => room.worlds.length * 3;
 const random = (room, a, b = 0, c = 0) => rng((room.seed ^ Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b) ^ Math.imul(c + 1, 0xc2b2ae35)) >>> 0);
 const pickCard = (r) => { const ids = Object.keys(CARDS); return ids[Math.floor(r() * ids.length)]; };
 const fail = (error) => ({ ok: false, error });
+const num = (v) => (typeof v === 'number' ? v : NaN); // client data can be of any type
 
 function newPlayer(room, id, name, bot) {
   const used = new Set(room.players.map((p) => p.color));
@@ -56,7 +58,7 @@ export function joinGolf(room, id, rawName, now) {
   if (old) {
     old.name = name; old.connected = true;
     // The page may be new, so the client must report again that the world is ready.
-    if (room.status === 'playing') { old.loaded = -1; old.shot = null; old.ready = false; }
+    if (room.status === 'playing') { old.loaded = -1; old.ready = false; }
   } else {
     if (room.status !== 'lobby') return fail('Permainan sudah berjalan. Tunggu permainan berikutnya.');
     if (room.players.length >= MAX_PLAYERS) return fail(`Room sudah penuh (maksimal ${MAX_PLAYERS} pemain).`);
@@ -71,7 +73,7 @@ export function leaveGolf(room, id, now) {
   const p = room.players.find((q) => q.id === id && human(q));
   if (!p || !p.connected) return null;
   if (room.status === 'lobby') room.players = room.players.filter((q) => q !== p);
-  else { p.connected = false; p.shot = null; }
+  else p.connected = false; // a locked shot still counts
   reassignHost(room);
   if (!room.players.some(here)) {
     if (room.status === 'lobby') room.players = [];
@@ -100,7 +102,7 @@ export function actGolf(room, id, data, now) {
       return done();
     }
     case 'color': {
-      const c = Number(data.color);
+      const c = num(data.color);
       if (!lobby || !Number.isInteger(c) || c < 0 || c > 5) return fail('Warna tidak bisa dipilih.');
       const q = room.players.find((o) => o.color === c);
       if (q && human(q) && q !== p) return fail('Warna itu sudah dipakai.');
@@ -118,8 +120,8 @@ export function actGolf(room, id, data, now) {
     case 'start_game':
       if (!host) return fail('Hanya host yang dapat memulai permainan.');
       if (room.status === 'playing') return fail('Permainan sudah berjalan.');
+      if (room.players.filter((q) => q.bot || q.connected).length < MIN_PLAYERS) return fail(`Butuh minimal ${MIN_PLAYERS} pemain. Tambah bot kalau perlu.`);
       if (room.status === 'over') toLobby(room);
-      if (room.players.length < MIN_PLAYERS) return fail(`Butuh minimal ${MIN_PLAYERS} pemain. Tambah bot kalau perlu.`);
       start(room, now);
       return done();
     case 'back_to_lobby':
@@ -127,12 +129,12 @@ export function actGolf(room, id, data, now) {
       toLobby(room);
       return done();
     case 'loaded':
-      if (room.status !== 'playing' || Number(data.match) !== room.match) return { ok: true };
+      if (room.status !== 'playing' || num(data.match) !== room.match) return { ok: true };
       if (Number.isInteger(data.world) && data.world >= 0 && data.world < room.worlds.length) p.loaded = Math.max(p.loaded, data.world);
       return done();
     case 'shoot': {
       if (room.phase !== 'aim' || !active(room, p)) return fail('Belum bisa menembak sekarang.');
-      if (Number(data.round) !== room.st.round || Number(data.hole) !== room.holeNo) return { ok: true }; // too late
+      if (num(data.round) !== room.st.round || num(data.hole) !== room.holeNo) return { ok: true }; // too late
       if (room.st.balls[room.players.indexOf(p)].done) return fail('Bolamu sudah masuk.');
       const shot = cleanShot(data.shot, p);
       if (!shot) return fail('Tembakan tidak valid.');
@@ -142,11 +144,11 @@ export function actGolf(room, id, data, now) {
     case 'unlock':
       if (room.phase === 'aim') p.shot = null;
       return done();
-    case 'ready': // skip the intro or the result, or leave the shop
-      if (['intro', 'result', 'shop'].includes(room.phase) && active(room, p)) p.ready = true;
+    case 'ready': // skip the intro or the result, or leave the shop. A message for an old phase must not skip the next one.
+      if (['intro', 'result', 'shop'].includes(room.phase) && data.phase === room.phase && active(room, p)) p.ready = true;
       return done();
     case 'buy': {
-      const i = Number(data.index);
+      const i = num(data.index);
       if (room.phase !== 'shop' || !p.offers || !Number.isInteger(i) || !p.offers[i]) return fail('Kartu tidak tersedia.');
       const cost = CARDS[p.offers[i]].cost;
       if (p.cards.length >= MAX_CARDS) return fail(`Kartumu sudah penuh (maksimal ${MAX_CARDS}).`);
@@ -166,7 +168,7 @@ function toLobby(room) {
 
 function start(room, now) {
   room.match += 1; room.status = 'playing'; room.left = 0;
-  room.seed = (Math.floor(now) ^ Math.imul(room.match, 7919) ^ [...room.code].reduce((a, c) => Math.imul(a, 31) + c.charCodeAt(0), 7)) >>> 0;
+  room.seed = (room.salt ^ Math.floor(now) ^ Math.imul(room.match, 7919) ^ [...room.code].reduce((a, c) => Math.imul(a, 31) + c.charCodeAt(0), 7)) >>> 0;
   const r = random(room, 99), count = Math.min(room.settings.quick ? 1 : 2, WORLDS.length), worlds = room.settings.worlds.slice(0, count);
   const rest = WORLDS.map((w) => w.id).filter((w) => !worlds.includes(w));
   while (worlds.length < count) worlds.push(...rest.splice(Math.floor(r() * rest.length), 1));
@@ -224,7 +226,7 @@ function launch(room, now) {
   const hole = holeOf(room), st = room.st;
   const shots = room.players.map((p, i) => {
     if (st.balls[i].done) return null;
-    if (active(room, p)) return p.shot;
+    if (p.shot || active(room, p)) return p.shot;
     return cleanShot(botShot(hole, st, i, p.cards, random(room, room.holeNo, st.round, i)), p);
   });
   shots.forEach((s, i) => { if (s?.card) { const c = room.players[i].cards; c.splice(c.indexOf(s.card.id), 1); } });
@@ -255,7 +257,7 @@ function shop(room, now) {
 export function tick(room, now) {
   let changed = null;
   for (let n = 0; n < 4; n++) {
-    if (room.status !== 'playing' || (!room.ends && !room.solo)) break;
+    if (room.status !== 'playing' || !room.ends) break; // no end time: the room sleeps
     const late = room.ends > 0 && now >= room.ends, people = room.players.filter((p) => active(room, p)), all = (f) => people.length > 0 && people.every(f);
     let out = null, moved = true;
     if (room.phase === 'loading') {
