@@ -6,19 +6,22 @@
 - World 1 Kuil Melayang: 3 holes, event, music
 - Online play: golf branches in `worker/src/index.js`, tested with 3 browser sessions against `wrangler dev`
 - World 2 Gunung Api: 3 holes, event, music. It uses only its own folder, plus two new shared effects (flames, falling strikes)
+- World 3 Pasar Malam, world 4 Laut Dalam, world 5 Kutub Beku, world 6 Hutan Jamur: 3 holes, event, and music each. Every world uses only its own folder.
 - Tests: `tests/golf-engine.test.js`, `tests/golf-courses.test.js`, `tests/golf-room.test.js`
 - Home page card, cover, README entry
-- Checked in Chrome with worlds 1 and 2: lost graphics context, hidden tab, old Worker message, failed download and retry, reduced motion, network log, memory over 8 world builds, sound level
+- Checked in Chrome: lost graphics context, hidden tab, old Worker message, failed download and retry, reduced motion, network log, memory over repeated world builds, sound level
 
-## Next
-1. Worlds 3 to 10 in the listed order. Subagents build them, each only in its own folder. Review each one before it is listed.
-2. Final balance, full online match, final measurements
+## Not built
+Worlds 7 to 10 (Stasiun Antariksa, Pabrik Robot, Kota Permen, Makam Pasir). The owner of the repo reduced the scope to 6 worlds. The engine already has the shared features that they need: low gravity, belts that reverse on a flag, magnets, bouncy walls, rising liquid, deep sand, and rotating rooms. The README explains how to add a world.
 
 ## Decisions
 - One room state machine (`room.js`) serves the Worker and solo play. Solo runs it in a Web Worker.
 - Moving parts follow the hole clock. The clock runs only while balls roll. During aim, the client previews the next 3 s in a loop.
 - Every player gets 2 coins after each hole, so the shop is always useful.
 - A shot that is drawn but not locked still counts when the aim time ends.
+- Strikes with `rd: 0` belong to the event only. An event does not use up a round of an Es or Tembok card.
+- A locked shot still counts when its player loses the connection.
+- The room mixes a secret random number into its seed, so a client cannot calculate the cards of the others.
 - Other players' ids, shots, and card names never leave the server. The view shows only the number of cards.
 
 ## Known problems
