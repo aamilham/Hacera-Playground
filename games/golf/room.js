@@ -1,7 +1,7 @@
 // Golf Rusuh room logic. Pure JavaScript, no I/O. Every function gets `now` (ms), so tests can control time.
 // The Cloudflare Worker runs it for online play. solo-worker.js runs it for solo play.
 import { AIM_TIME, CARDS, MAX_ROUNDS, cardPlan, cleanShot, newHole, playTime, revealTimes, rng, simulate, startEvent } from './engine.js';
-import { botShop, botShot } from './bots.js';
+import { BOTS, botShop, botShot, styleOf } from './bots.js';
 import { WORLDS } from './worlds/index.js';
 
 export const MIN_PLAYERS = 2;
@@ -10,7 +10,6 @@ export const MAX_CARDS = 3;
 export const HOLE_COINS = 2; // every player gets this after a hole, so the shop is always useful
 export const TIME = { load: 45000, intro: 6500, aim: AIM_TIME * 1000, grace: 700, settle: 1100, event: 1400, result: 3600, bestMax: 8000, shop: 12000 };
 
-const BOT_NAMES = ['Messi', 'Ronaldo', 'Neymar', 'Mbappe', 'Haaland', 'Zidane', 'Maradona'];
 const courses = new Map();
 export const registerCourse = (c) => courses.set(c.id, c);
 export const hasCourse = (id) => courses.has(id);
@@ -90,11 +89,13 @@ export function actGolf(room, id, data, now) {
   if (!p) return fail('Kamu bukan peserta room ini.');
   const host = room.hostId === id, lobby = room.status === 'lobby', done = () => ({ ok: true, out: tick(room, now) });
   switch (data?.type) {
-    case 'add_bot':
+    case 'add_bot': {
       if (!host || !lobby) return fail('Hanya host yang dapat menambah bot di lobby.');
       if (room.players.length >= MAX_PLAYERS) return fail('Room sudah penuh.');
-      room.players.push(newPlayer(room, `bot-${room.players.length}-${now}`, BOT_NAMES.find((n) => !room.players.some((q) => q.name === n)), true));
+      const free = BOTS.filter((b) => !room.players.some((q) => q.bot && q.name === b.name)), pick = rng((room.salt ^ Math.floor(now) ^ Math.imul(room.players.length + 1, 0x9e3779b1)) >>> 0)();
+      room.players.push(newPlayer(room, `bot-${room.players.length}-${now}`, free[Math.floor(pick * free.length)].name, true));
       return done();
+    }
     case 'remove_bot': {
       if (!host || !lobby) return fail('Hanya host yang dapat menghapus bot di lobby.');
       const i = room.players.findLastIndex((q) => q.bot);
@@ -227,7 +228,7 @@ function reveal(room, now) {
   const hole = holeOf(room), st = room.st;
   room.players.forEach((p, i) => {
     if (st.balls[i].done) p.shot = null;
-    else if (!p.shot && !active(room, p)) p.shot = cleanShot(botShot(hole, st, i, p.cards, random(room, room.holeNo, st.round, i)), p);
+    else if (!p.shot && !active(room, p)) p.shot = cleanShot(botShot(hole, st, i, p.cards, random(room, room.holeNo, st.round, i), styleOf(p.bot && p.name)), p);
   });
   const shots = room.players.map((p) => p.shot);
   if (!shots.some(Boolean)) return false;
@@ -256,7 +257,7 @@ function shop(room, now) {
     const r = random(room, 200 + room.holeNo, i);
     p.offers = [];
     while (p.offers.length < 3) { const c = pickCard(r); if (!p.offers.includes(c)) p.offers.push(c); }
-    if (p.bot) for (const k of botShop(p.offers, p.cards, p.coins)) { p.coins -= CARDS[p.offers[k]].cost; p.cards.push(p.offers[k]); p.offers[k] = null; }
+    if (p.bot) for (const k of botShop(p.offers, p.cards, p.coins, styleOf(p.name))) { p.coins -= CARDS[p.offers[k]].cost; p.cards.push(p.offers[k]); p.offers[k] = null; }
   });
   phase(room, 'shop', now + TIME.shop);
 }

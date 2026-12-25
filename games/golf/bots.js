@@ -12,10 +12,27 @@ function powerFor(d) {
 
 const gauss = (r) => Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(Math.PI * 2 * r());
 
-export const SKILL = { aim: 0.028, power: 0.045 };
+// Every bot has the same rules, cards, and physics. A style changes only what the bot likes and how much it misses.
+//   aim, power: size of the random errors     think: rounds of small changes to the best shots
+//   coin, fall: worth of a coin, and cost of a fall     sure: 1 prefers a shot that works with small errors, 0 ignores that
+//   bold: worth of full power     hit: worth of pushing rivals back     wait: likes to launch after the others     quick: never waits
+//   late: errors get smaller by this factor from round 4     mood: the errors change from shot to shot
+//   attack: chance to use a card against the leader     like: cards that it uses and buys first
+const NORMAL = { aim: 0.028, power: 0.045, think: 1, coin: 1.5, fall: 5, sure: 1, bold: 0, hit: 0, wait: 0, quick: false, late: 1, mood: 0, attack: 0.55, like: [] };
+export const BOTS = [
+  { name: 'Messi', tag: 'GOAT', aim: 0.008, power: 0.014, think: 3, like: ['magnet', 'hantu'] },
+  { name: 'Ronaldo', tag: 'Meriam', aim: 0.024, power: 0.05, bold: 7, sure: 0.5, like: ['lompat', 'berat'] },
+  { name: 'Neymar', tag: 'Jago Trik', coin: 6, fall: 0, sure: 0.3, like: ['tukar', 'es'] },
+  { name: 'Mbappe', tag: 'Kilat', aim: 0.032, bold: 3, quick: true, like: ['lompat', 'hantu'] },
+  { name: 'Haaland', tag: 'Seruduk', aim: 0.022, hit: 1.5, like: ['berat', 'bom'] },
+  { name: 'Zidane', tag: 'Tenang', aim: 0.018, power: 0.03, wait: 0.5, late: 0.4, like: ['magnet', 'tembok'] },
+  { name: 'Maradona', tag: 'Tak Terduga', mood: 1, attack: 0.9, like: ['bom', 'tembok', 'tukar'] }
+];
+/** Style of a bot by its name. A bot that plays for a person has the normal style. */
+export const styleOf = (name) => ({ ...NORMAL, ...BOTS.find((b) => b.name === name) });
 
 /** Pick a shot for ball i. `cards` is the bot's hand. */
-export function botShot(hole, st, i, cards, rand, skill = SKILL) {
+export function botShot(hole, st, i, cards, rand, style = NORMAL) {
   const me = st.balls[i];
   if (me.done) return null;
   let base = st, card = null;
@@ -35,9 +52,17 @@ export function botShot(hole, st, i, cards, rand, skill = SKILL) {
     const shots = base.balls.map((_, j) => (j === i ? shot : null));
     const r = simulate(hole, base, shots, { only: i, limit: 9 });
     const g = r.gains[i], e = r.st.balls[i];
-    if (g.sunk) return -12 + g.at * 0.1 - g.coins;
+    const extra = g.coins * style.coin + shot.p * style.bold + (shot.d >= 1 ? style.wait : 0);
+    if (g.sunk) return -12 + g.at * 0.1 - extra;
     const c = navCost(hole, r.st, e);
-    return (g.out ? Math.max(c, start) + 5 : c) - g.coins * 1.5;
+    return (g.out ? Math.max(c, start) + style.fall : c) - extra;
+  };
+  // A shot at a rival. This simulation has all balls.
+  const tryHit = (shot) => {
+    const r = simulate(hole, base, base.balls.map((_, j) => (j === i ? shot : null)), { limit: 6, fast: true }), g = r.gains[i], c = navCost(hole, r.st, r.st.balls[i]);
+    let push = g.knocks * 7;
+    r.st.balls.forEach((b, j) => { if (j !== i && !b.done && costs[j] < Infinity) push += Math.max(0, Math.min(8, navCost(hole, r.st, b) - costs[j])); });
+    return (g.sunk ? -12 : g.out ? Math.max(c, start) + style.fall : c) - push * style.hit;
   };
 
   const pool = [];
@@ -60,8 +85,8 @@ export function botShot(hole, st, i, cards, rand, skill = SKILL) {
   for (let k = 0; k < 10; k++) add(rand() * Math.PI * 2, 0.35 + rand() * 0.6);
   const top = () => pool.sort((p, q) => p.v - q.v)[0];
   let best = top();
-  for (const s of [0.09, 0.05]) for (let k = 0; k < 4; k++) { best = top(); add(best.shot.a + gauss(rand) * s, best.shot.p * (1 + gauss(rand) * s * 1.6)); }
-  if (hole.movers || hole.fields || hole.carries) for (const d of [0.8, 1.6, 2.4]) { best = top(); add(best.shot.a, best.shot.p, d); }
+  for (const s of [0.09, 0.05, ...Array(style.think - 1).fill(0.03)]) for (let k = 0; k < 4; k++) { best = top(); add(best.shot.a + gauss(rand) * s, best.shot.p * (1 + gauss(rand) * s * 1.6)); }
+  if (!style.quick && (style.wait || hole.movers || hole.fields || hole.carries)) for (const d of [0.8, 1.6, 2.4]) { best = top(); add(best.shot.a, best.shot.p, d); }
   if (!card && rand() < 0.6) {
     best = top();
     for (const id of ['lompat', 'magnet']) if (cards.includes(id)) add(best.shot.a, best.shot.p, best.shot.d, id);
@@ -70,18 +95,26 @@ export function botShot(hole, st, i, cards, rand, skill = SKILL) {
   // Prefer a shot that still works with a small error.
   top();
   let pick = pool[0], pv = Infinity;
-  for (const c of pool.slice(0, 4)) {
+  for (const c of pool.slice(0, 3 + style.think)) {
     let v = c.v;
-    for (const [ea, ep] of [[-0.035, 0], [0.035, 0], [0, 0.07], [0, -0.07]]) v += tryShot({ ...c.shot, a: c.shot.a + ea, p: c.shot.p * (1 + ep) });
+    for (const [ea, ep] of [[-0.035, 0], [0.035, 0], [0, 0.07], [0, -0.07]]) v += style.sure * tryShot({ ...c.shot, a: c.shot.a + ea, p: c.shot.p * (1 + ep) });
     if (v < pv) { pv = v; pick = c; }
+  }
+  if (style.hit) {
+    let bv = tryHit(pick.shot);
+    base.balls.forEach((b, j) => {
+      const dx = b.x - ball.x, dz = b.z - ball.z, d = Math.hypot(dx, dz);
+      if (j === i || b.done || d > 13) return;
+      for (const p of [Math.min(1, powerFor(d) + 0.3), 1]) { const s = { a: Math.atan2(dz, dx), p, d: 0 }, v = tryHit(s); if (v < bv) { bv = v; pick = { shot: s }; } }
+    });
   }
   const shot = { ...pick.shot };
   if (shot.card) card = shot.card;
 
   // Attack cards: aim at the leading rival.
-  if (!card && rand() < 0.55) {
+  if (!card && rand() < style.attack) {
     const lead = costs.reduce((m, c, j) => (j !== i && c < (m < 0 ? Infinity : costs[m]) ? j : m), -1);
-    const id = cards.find((c) => ['bom', 'tembok', 'es', 'berat', 'hantu'].includes(c));
+    const other = cards.filter((c) => ['bom', 'tembok', 'es', 'berat', 'hantu'].includes(c)), id = other.find((c) => style.like.includes(c)) || other[0];
     if (id && CARDS[id].aim === 'self') card = { id };
     else if (id && lead >= 0 && costs[lead] < Infinity) {
       const b = st.balls[lead], p = navPath(hole, st, b.x, b.z, b.y - R), q = p[Math.min(p.length - 1, id === 'bom' ? 1 : 5)];
@@ -90,17 +123,17 @@ export function botShot(hole, st, i, cards, rand, skill = SKILL) {
     }
   }
   if (card) shot.card = card; else delete shot.card;
-  const last = st.round === MAX_ROUNDS ? 0.7 : 1;
-  shot.a += gauss(rand) * skill.aim * last;
-  shot.p = Math.min(1, Math.max(0.06, shot.p * (1 + gauss(rand) * skill.power * last)));
+  const miss = (st.round === MAX_ROUNDS ? 0.7 : 1) * (st.round >= 4 ? style.late : 1) * (style.mood ? 0.2 + rand() * 2.6 : 1);
+  shot.a += gauss(rand) * style.aim * miss;
+  shot.p = Math.min(1, Math.max(0.06, shot.p * (1 + gauss(rand) * style.power * miss)));
   return shot;
 }
 
-/** Cards that a bot buys, as indexes into its offers. */
-export function botShop(offers, cards, coins) {
+/** Cards that a bot buys, as indexes into its offers: first the cards that it likes, then the most expensive ones. */
+export function botShop(offers, cards, coins, style = NORMAL) {
   const out = [];
   let room = 3 - cards.length;
-  offers.map((id, k) => [CARDS[id].cost, k]).sort((a, b) => b[0] - a[0]).forEach(([cost, k]) => {
+  offers.map((id, k) => [CARDS[id].cost, k, style.like.includes(id) ? 9 : 0]).sort((a, b) => b[0] + b[2] - a[0] - a[2]).forEach(([cost, k]) => {
     if (room > 0 && cost <= coins) { coins -= cost; room--; out.push(k); }
   });
   return out;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { revealTimes } from '../games/golf/engine.js';
+import { BOTS, styleOf } from '../games/golf/bots.js';
+import { CARDS, revealTimes } from '../games/golf/engine.js';
 import { TIME, actGolf, createGolfRoom, joinGolf, leaveGolf, nextDeadline, registerCourse, tick, viewFor } from '../games/golf/room.js';
 import { COURSES } from '../games/golf/worlds/all-courses.js';
 
@@ -106,6 +107,19 @@ test('aim: ends early when all are locked, or at the deadline. Late and wrong sh
   assert.equal(y.room.phase, 'reveal'); y.next(); assert.equal(y.room.phase, 'roll');
   assert.ok(y.now >= y.room.ends - 60000 && y.now - T0 >= TIME.aim);
   assert.ok(Math.hypot(y.room.st.balls[1].x - before.x, y.room.st.balls[1].z - before.z) < 0.001, 'no shot: the ball stays');
+});
+
+test('bots: random names without doubles, and each one has a style', () => {
+  const seen = new Set();
+  for (let salt = 0; salt < 60; salt++) {
+    const room = createGolfRoom('b', salt); joinGolf(room, 'a', BOTS[salt % 7].name, T0); // a person can have the name of a bot
+    for (let i = 0; i < 5; i++) assert.ok(actGolf(room, 'a', { type: 'add_bot' }, T0 + i).ok);
+    const names = room.players.filter((p) => p.bot).map((p) => p.name); assert.equal(new Set(names).size, 5); names.forEach((n) => seen.add(n));
+  }
+  assert.equal(seen.size, BOTS.length, 'every bot plays sometimes');
+  for (const b of BOTS) assert.ok(b.tag && b.like.every((c) => CARDS[c]) && styleOf(b.name).fall !== undefined);
+  assert.equal(styleOf(false).aim, styleOf('Rani').aim);
+  assert.ok(BOTS.every((b) => b.name === 'Messi' || styleOf(b.name).aim > styleOf('Messi').aim), 'Messi is the most accurate');
 });
 
 test('reveal: all choices show, the time fits the cards, and nobody can change a shot', () => {

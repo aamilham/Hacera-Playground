@@ -21,6 +21,8 @@ Room status: `lobby`, `playing`, `over`. Phases while playing: `loading`, `intro
 - The bomb explodes at the start of `roll`, not in the reveal, because it moves balls that already have an aim.
 
 ## Decisions
+- Seven bots with their own styles (`BOTS` in `bots.js`). A style changes only what a bot likes and how much it misses. The room picks bots at random. A bot that plays for a person has the normal style.
+- Bot balance, 161 quick matches of 4 random bots: Messi wins 40%, the others 16% to 26%.
 - Aim time is 20 s (`AIM_TIME` in `engine.js`). It was 15 s. Placing a card on the map needs more time.
 - Es, Tembok, and Bom can be placed anywhere on the hole. A wall takes an angle from the player and cannot cover the hole (`beside` in `engine.js`).
 - While a player aims, the picture shows the own card: the wall, the ice, the bomb, or the swapped balls. The server state does not change until the roll.

@@ -2,6 +2,7 @@
 import { RoomSocketClient, createOnlineRoom } from '/shared/network.js';
 import { getOrCreatePlayerId, getSavedNickname, getWorkerBaseUrl, setSavedNickname } from '/shared/config.js';
 import { AIM_TIME, CARDS, FIRST_BONUS, KNOCK_BONUS, MAX_ROUNDS, POINTS, R, REVEAL, cardPlan, navPath, revealTimes } from './engine.js';
+import { BOTS } from './bots.js';
 import { WORLDS, worldBytes, worldById } from './worlds/index.js';
 import { downloadWorld } from './render/load.js';
 import { View } from './render/view.js';
@@ -409,13 +410,16 @@ $('againBtn').onclick = () => client.send('back_to_lobby');
 function fail(t) { $('homeError').textContent = t; show('homeError', !!t); show('home'); show('lobby', false); show('load', false); busy(false); }
 const busy = (b) => { for (const e of [$('soloBtn'), $('createBtn'), $('joinForm').querySelector('button')]) e.disabled = b; };
 
+// Style of a bot, below its name
+const tag = (p) => { const b = p.bot && BOTS.find((q) => q.name === p.name); return b ? `<small class="${b.tag === 'GOAT' ? 'goat' : ''}">${b.tag}</small>` : ''; };
+
 function lobby() {
   const r = room, host = r.host === r.you, s = r.settings, max = s.quick ? 1 : 2;
   busy(false); key = ''; if (view) view.holeKey = ''; view?.stop(); sound.play(null);
   for (const id of ['home', 'hud', 'load', 'over', 'result', 'shop']) show(id, false);
   show('lobby'); $('lobbyTitle').textContent = solo ? 'Lawan Bot' : 'Room Online';
   show('shareBtn', !solo); $('shareBtn').innerHTML = `${esc(r.code)}<small>Ketuk untuk bagikan</small>`;
-  $('seats').innerHTML = [0, 1, 2, 3, 4, 5].map((i) => { const p = r.players[i]; return p ? `<div class="seat${i === r.you ? ' me' : ''}">${ball(p.color)}<span>${esc(p.name)}</span>${i === r.host && !solo ? '♛' : ''}</div>` : '<div class="seat empty">Kosong</div>'; }).join('');
+  $('seats').innerHTML = [0, 1, 2, 3, 4, 5].map((i) => { const p = r.players[i]; return p ? `<div class="seat${i === r.you ? ' me' : ''}">${ball(p.color)}<span>${esc(p.name)}${tag(p)}</span>${i === r.host && !solo ? '♛' : ''}</div>` : '<div class="seat empty">Kosong</div>'; }).join('');
   show('addBot', host); show('removeBot', host); $('addBot').disabled = r.players.length >= 6; $('removeBot').disabled = !r.players.some((p) => p.bot);
   $('colors').innerHTML = [0, 1, 2, 3, 4, 5].map((c) => { const o = r.players.find((p) => p.color === c); return `<button type="button" data-c="${c}" aria-label="Warna ${c + 1}" aria-pressed="${me()?.color === c}" ${o && !o.bot && o !== me() ? 'disabled' : ''}>${ball(c)}</button>`; }).join('');
   for (const [id, q] of [['modeFull', false], ['modeQuick', true]]) { $(id).setAttribute('aria-pressed', s.quick === q); $(id).disabled = !host; }
