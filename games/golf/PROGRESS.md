@@ -6,10 +6,13 @@
 - World 1 Kuil Melayang: 3 holes, event, music
 - Online play: golf branches in `worker/src/index.js`, tested with 3 browser sessions against `wrangler dev`
 - World 2 Gunung Api: 3 holes, event, music. It uses only its own folder, plus two new shared effects (flames, falling strikes)
+- Tests: `tests/golf-engine.test.js`, `tests/golf-courses.test.js`, `tests/golf-room.test.js`
+- Home page card, cover, README entry
+- Checked in Chrome with worlds 1 and 2: lost graphics context, hidden tab, old Worker message, failed download and retry, reduced motion, network log, memory over 8 world builds, sound level
 
 ## Next
-1. Worlds 3 to 10 in the listed order
-2. Tests, home card, cover, README, final measurements
+1. Worlds 3 to 10 in the listed order. Subagents build them, each only in its own folder. Review each one before it is listed.
+2. Final balance, full online match, final measurements
 
 ## Decisions
 - One room state machine (`room.js`) serves the Worker and solo play. Solo runs it in a Web Worker.
@@ -19,4 +22,5 @@
 - Other players' ids, shots, and card names never leave the server. The view shows only the number of cards.
 
 ## Known problems
-- None recorded.
+- iOS Safari is not tested. No iOS simulator is installed on the build machine.
+- After a restored graphics context, Chrome prints harmless warnings about old objects.
