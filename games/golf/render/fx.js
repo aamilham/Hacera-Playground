@@ -127,12 +127,12 @@ export function portal(c1, c2, r = 0.7) {
   return g;
 }
 
-/** Soft cone or shaft of light. */
-export function shaft(c, { r0 = 0.3, r1 = 1.6, h = 7, bright = 0.5, dust = 1 } = {}) {
+/** Soft cone or shaft of light. tail: where the fade at the lower end starts. far: distance at which it has full strength. */
+export function shaft(c, { r0 = 0.3, r1 = 1.6, h = 7, bright = 0.5, dust = 1, tail = 0.9, far = 7 } = {}) {
   const g = new THREE.CylinderGeometry(r0, r1, h, 26, 1, true); g.translate(0, h / 2, 0);
   const m = new THREE.Mesh(g, fxMat({ add: true, uniforms: { uC: { value: RGB(c, bright) } }, pars: 'uniform vec3 uC;', frag: `
     float e = pow(abs(dot(normalize(vN), V)) + 1e-4, 1.6);
-    alpha = e * smoothstep(0.0, 0.35, vUv.y) * (0.75 + ${dust.toFixed(2)} * (nz(vWp.xy * 0.12 + uT * 0.02).r - 0.5)) ; alpha *= smoothstep(1.0, 0.9, vUv.y) * smoothstep(2.5, 7.0, length(vWp - cameraPosition)); col = uC;` }));
+    alpha = e * smoothstep(0.0, 0.35, vUv.y) * (0.75 + ${dust.toFixed(2)} * (nz(vWp.xy * 0.12 + uT * 0.02).r - 0.5)) ; alpha *= smoothstep(1.0, ${tail.toFixed(2)}, vUv.y) * smoothstep(${(far * 0.36).toFixed(2)}, ${far.toFixed(2)}, length(vWp - cameraPosition)); col = uC;` }));
   m.renderOrder = 935;
   return m;
 }

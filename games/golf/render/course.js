@@ -194,7 +194,7 @@ export class CourseView {
     const ring = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), fxMat({ add: true, uniforms: { uC: { value: new THREE.Color(c.cup || '#ffe28a') } }, pars: 'uniform vec3 uC;',
       frag: 'float r = length(vUv - 0.5) * 2.6; float w = fract(uT * 0.45); alpha = smoothstep(0.07, 0.0, abs(r - 0.44 - w * 0.75)) * (1.0 - w) * 0.8 + smoothstep(0.9, 0.42, r) * 0.22; col = uC;' }));
     ring.position.y = 0.05;
-    const beam = fx.shaft(c.cup || '#ffe28a', { r0: 0.42, r1: 0.36, h: 5.5, bright: 0.26, dust: 0.6 });
+    const beam = fx.shaft(c.cup || '#ffe28a', { r0: 0.4, r1: 0.26, h: 5.8, bright: 0.24, dust: 0.6, tail: 0.35, far: 17 });
     beam.scale.y = -1; beam.position.y = 8;
     cup.add(well, lip, bottom, ring, beam, this.flag(c.flag || '#ff4d5e'));
     this.root.add(cup); this.cup = cup;
