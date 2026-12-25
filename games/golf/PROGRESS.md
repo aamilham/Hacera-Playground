@@ -25,5 +25,6 @@ Worlds 7 to 10 (Stasiun Antariksa, Pabrik Robot, Kota Permen, Makam Pasir). The 
 - Other players' ids, shots, and card names never leave the server. The view shows only the number of cards.
 
 ## Known problems
+- One launch with 5 online bots needs about 70 ms of CPU time on average and 272 ms at most (measured on an Apple M2 with Node). The Cloudflare documents do not say clearly if the free plan allows this in a Durable Object. Check it after the first deploy. Each bot needs about 15 ms, so fewer online bots lower the load.
 - iOS Safari is not tested. No iOS simulator is installed on the build machine.
 - After a restored graphics context, Chrome prints harmless warnings about old objects.

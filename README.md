@@ -23,6 +23,7 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
   - **Lawan Bot** (tanpa server) dan **Online Room** (server mensimulasikan tiap ronde satu kali, client hanya memutar ulang). Keduanya memakai logika room yang sama di `room.js`.
   - Three.js disimpan di `games/golf/vendor/`. Sumber dan lisensi semua aset ada di `games/golf/ASSETS.md`.
   - Tes online lokal: jalankan `wrangler dev`, lalu buka `http://localhost:3000/games/golf/?server=http://127.0.0.1:8787`. Alamat itu tersimpan di localStorage browser.
+  - Tes dari HP di Wi-Fi yang sama: jalankan `npx serve .` di root dan `npx wrangler dev --ip 0.0.0.0` di `worker/`, lalu buka `http://<IP-komputer>:3000/games/golf/?server=http://<IP-komputer>:8787`. Main lawan bot tidak butuh Worker.
   - **Menambah dunia baru:**
     1. Buat folder `games/golf/worlds/<id>/`. Tulis `course.js`: data murni untuk 3 lubang (lantai, dinding, mekanik, koin, kejadian). Semua elemen dijelaskan di awal `games/golf/kit.js`.
     2. Tulis `visual.js`: langit, cahaya, bahan, pemandangan, dan musik. Contoh terbaik: `worlds/gunung/`.
