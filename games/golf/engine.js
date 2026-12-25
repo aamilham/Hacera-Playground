@@ -308,7 +308,7 @@ export function newHole(hole, players) {
   return {
     t: 0, round: 1, flags: {}, broken: {}, uses: {}, taken: [], extras: [], finished: 0,
     balls: Array.from({ length: players }, (_, i) => {
-      const side = ((i % 3) - 1) * 0.7 * (players === 2 ? 0.6 : 1) + (players === 2 ? 0.42 : 0), back = -Math.floor(i / 3) * 0.7;
+      const side = players === 2 ? i * 0.84 - 0.42 : ((i % 3) - 1) * 0.7, back = -Math.floor(i / 3) * 0.7;
       const x = sx + c * back - s * side, z = sz + s * back + c * side;
       const y = C.top(x, z) + R;
       return { x, y, z, done: 0, homes: [[x, y, z]] };
@@ -803,11 +803,14 @@ export function simulate(hole, st, shots, opts = {}) {
       const f = C.floors.find((q) => q.id === id);
       breakId(id, f.cx, f.cz);
     }
+    let tilting = false;
     for (const [f, q] of tilts) {
       q.tx = q.tz = 0;
-      for (const b of balls) if (b.live && b.ground && b.floor === f) { q.tx += b.x - f.cx; q.tz += b.z - f.cz; }
+      for (const b of balls) if (b.live && (step ? b.ground && b.floor === f : inPoly(f.poly, b.x, b.z) && Math.abs(b.y - R - f.y) < 1.5)) { q.tx += b.x - f.cx; q.tz += b.z - f.cz; }
       const l = Math.hypot(q.tx, q.tz), k = l ? Math.min(f.tilt.max, l * f.tilt.k) / l : 0, w = step === 0 ? 1 : 3 * DT;
-      q.sx += (-q.tx * k - q.sx) * w; q.sz += (-q.tz * k - q.sz) * w;
+      const ex = -q.tx * k - q.sx, ez = -q.tz * k - q.sz;
+      q.sx += ex * w; q.sz += ez * w;
+      if (step && l && Math.abs(ex) + Math.abs(ez) > 0.01) tilting = true; // the floor still moves under a ball
     }
     for (const b of balls) {
       if (!b.live) continue;
@@ -839,7 +842,7 @@ export function simulate(hole, st, shots, opts = {}) {
         break;
       }
     }
-    let busy = t < minT || Object.keys(timers).length > 0 || strikes.some((s) => !s.done);
+    let busy = t < minT || tilting || Object.keys(timers).length > 0 || strikes.some((s) => !s.done);
     for (const b of balls) {
       if (!b.live) continue;
       const dx = b.x - b.ax, dz = b.z - b.az;

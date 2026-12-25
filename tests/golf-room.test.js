@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TIME, actGolf, createGolfRoom, joinGolf, leaveGolf, nextDeadline, registerCourse, tick, viewFor } from '../games/golf/room.js';
+import { COURSES } from '../games/golf/worlds/all-courses.js';
+
+COURSES.forEach(registerCourse);
+const T0 = 1_000_000;
+
+// A room with people (a, b, ...) and a clock that jumps to the next deadline.
+function setup(ids = ['a', 'b'], settings = { quick: true, worlds: ['kuil'] }) {
+  const x = { room: createGolfRoom('gf1234'), now: T0, outs: [] };
+  x.act = (id, type, o = {}) => { const r = actGolf(x.room, id, { type, ...o }, x.now); if (r.out?.replay) x.outs.push(r.out); return r; };
+  x.next = () => { const at = nextDeadline(x.room); assert.ok(at > 0, `no deadline in ${x.room.phase}`); x.now = Math.max(x.now, at); const o = tick(x.room, x.now); if (o?.replay) x.outs.push(o); return o; };
+  x.until = (phase) => { for (let i = 0; i < 80 && x.room.phase !== phase; i++) x.next(); assert.equal(x.room.phase, phase); };
+  x.load = (...who) => who.forEach((id) => x.act(id, 'loaded', { match: x.room.match, world: Math.floor(x.room.holeNo / 3) }));
+  x.shoot = (id, shot = { a: 1.57, p: 0.5, d: 0 }) => x.act(id, 'shoot', { round: x.room.st.round, hole: x.room.holeNo, shot });
+  x.see = (id) => viewFor(x.room, id, x.now);
+  ids.forEach((id) => assert.ok(joinGolf(x.room, id, `P-${id}`, x.now).ok));
+  assert.ok(x.act('a', 'set_settings', { settings }).ok);
+  return x;
+}
+const started = (...args) => { const x = setup(...args); assert.ok(x.act('a', 'start_game').ok); return x; };
+const aiming = (...args) => { const x = started(...args); x.load(...x.room.players.map((p) => p.id)); x.until('aim'); return x; };
+
+test('lobby: limits, host rights, bots, colors, and settings', () => {
+  const x = setup(['a']);
+  assert.equal(x.act('a', 'start_game').ok, false, 'one player is not enough');
+  assert.equal(x.act('z', 'add_bot').ok, false);
+  joinGolf(x.room, 'b', '   ', x.now);
+  assert.equal(x.room.players[1].name, 'Pemain');
+  for (const t of ['add_bot', 'remove_bot', 'set_settings', 'start_game', 'back_to_lobby']) assert.equal(x.act('b', t).ok, false, t);
+  for (let i = 0; i < 4; i++) assert.ok(x.act('a', 'add_bot').ok);
+  assert.equal(x.act('a', 'add_bot').ok, false, 'six players at most');
+  assert.equal(joinGolf(x.room, 'c', 'C', x.now).ok, false);
+  assert.equal(new Set(x.room.players.map((p) => p.color)).size, 6);
+  assert.equal(new Set(x.room.players.map((p) => p.name)).size, 6);
+  const bot = x.room.players[2].color; assert.ok(x.act('b', 'color', { color: bot }).ok); assert.equal(x.room.players[1].color, bot);
+  assert.equal(x.act('b', 'color', { color: x.room.players[0].color }).ok, false);
+  assert.equal(x.act('b', 'color', { color: 17 }).ok, false);
+  x.act('a', 'set_settings', { settings: { worlds: ['kuil', 'nope', 'kuil', 'gunung'], quick: false } });
+  assert.deepEqual(x.room.settings, { worlds: ['kuil', 'gunung'], quick: false });
+  assert.ok(x.act('a', 'remove_bot').ok); assert.equal(x.room.players.length, 5);
+  assert.equal(x.act('a', 'hack').ok, false);
+});
+
+test('loading: starts when all are ready, or after 45 s with a bot for the late player', () => {
+  const x = started(['a', 'b', 'c']);
+  assert.equal(x.room.phase, 'loading');
+  assert.equal(nextDeadline(x.room), T0 + 45000);
+  x.load('a', 'b');
+  assert.equal(x.room.phase, 'loading');
+  assert.deepEqual(x.see('a').players.map((p) => p.loaded), [true, true, false]);
+  x.load('c');
+  assert.equal(x.room.phase, 'intro');
+
+  const y = started(['a', 'b', 'c']);
+  y.load('a', 'b'); y.now = T0 + 44999; assert.equal(tick(y.room, y.now), null);
+  y.next(); assert.equal(y.room.phase, 'intro');
+  y.until('aim');
+  assert.equal(y.shoot('c').ok, false, 'a client that is not ready cannot shoot');
+  y.shoot('a'); y.shoot('b');
+  assert.equal(y.room.phase, 'roll', 'the late player does not block the round');
+  assert.ok(y.outs.at(-1).replay.events.some((e) => e.k === 'shot' && e.b === 2), 'a bot shoots for the late player');
+  y.until('aim'); y.load('c');
+  assert.ok(y.shoot('c').ok);
+  assert.equal(y.room.phase, 'aim', 'now the round waits for this player');
+});
+
+test('nobody has the world: the room waits longer and does not start', () => {
+  const x = started();
+  x.next();
+  assert.equal(x.room.phase, 'loading');
+  assert.ok(nextDeadline(x.room) > x.now);
+  x.act('a', 'loaded', { match: 99, world: 0 }); assert.equal(x.room.players[0].loaded, -1, 'message of another match');
+});
+
+test('choices are secret until launch', () => {
+  const x = aiming(['a', 'b', 'c']);
+  x.room.players[0].cards = ['bom', 'es'];
+  assert.ok(x.shoot('a', { a: 0.777, p: 0.654, d: 1.3, card: { id: 'bom', x: 1.234, z: 2.345 } }).ok);
+  const raw = JSON.stringify(x.see('b'));
+  for (const s of ['0.777', '0.654', '1.234', '"shot":{', 'bom']) assert.ok(!raw.includes(s), s);
+  for (const id of ['"a"', '"c"']) assert.ok(!raw.includes(`"id":${id}`), 'player ids stay secret');
+  assert.equal(x.see('b').players[0].locked, true);
+  assert.equal(x.see('b').players[0].cards, 2);
+  assert.equal(x.see('a').me.shot.p, 0.654, 'the owner sees the shot after a reconnect');
+  assert.equal(x.see('nobody').me, null);
+});
+
+test('aim: ends early when all are locked, or at the deadline. Late and wrong shots are refused', () => {
+  const x = aiming();
+  const { round } = x.room.st;
+  assert.equal(x.act('a', 'shoot', { round: round + 1, hole: 0, shot: { a: 1, p: 1 } }).ok, true); // too late: ignored
+  assert.equal(x.room.players[0].shot, null);
+  for (const shot of [null, 'x', { a: 'q', p: 2 }, {}]) assert.equal(x.act('a', 'shoot', { round, hole: 0, shot }).ok, false);
+  x.shoot('a'); x.act('a', 'unlock'); assert.equal(x.room.players[0].shot, null);
+  x.shoot('a'); x.shoot('b');
+  assert.equal(x.room.phase, 'roll');
+  assert.equal(x.shoot('a').ok, false, 'not in the aim phase');
+
+  const y = aiming(), before = { ...y.room.st.balls[1] };
+  y.shoot('a', { a: 1.57, p: 0.05, d: 0 }); y.next();
+  assert.equal(y.room.phase, 'roll');
+  assert.ok(y.now >= y.room.ends - 60000 && y.now - T0 >= TIME.aim);
+  assert.ok(Math.hypot(y.room.st.balls[1].x - before.x, y.room.st.balls[1].z - before.z) < 0.001, 'no shot: the ball stays');
+});
+
+test('used cards leave the hand, and only owned cards work', () => {
+  const x = aiming();
+  x.room.players[0].cards = ['hantu', 'hantu', 'berat'];
+  x.shoot('a', { a: 1.5, p: 0.3, card: { id: 'hantu' } }); x.shoot('b', { a: 1.5, p: 0.3, card: { id: 'zzz' } });
+  assert.deepEqual(x.room.players[0].cards, ['hantu', 'berat']);
+  assert.equal(x.outs.at(-1).replay.events.filter((e) => e.k === 'card').length, 1);
+});
+
+test('shop: buy with coins, hand limit, and price check', () => {
+  const x = aiming();
+  x.until('shop');
+  const p = x.room.players[0], offers = [...p.offers];
+  assert.equal(offers.length, 3); assert.equal(new Set(offers).size, 3);
+  assert.equal(viewFor(x.room, 'b', x.now).me.offers.length, 3);
+  p.coins = 0; p.cards = [];
+  assert.equal(x.act('a', 'buy', { index: 0 }).ok, false);
+  p.coins = 9; assert.ok(x.act('a', 'buy', { index: 0 }).ok); assert.deepEqual(p.cards, [offers[0]]); assert.ok(p.coins < 9);
+  assert.equal(x.act('a', 'buy', { index: 0 }).ok, false, 'sold');
+  assert.equal(x.act('a', 'buy', { index: 7 }).ok, false);
+  p.cards = ['es', 'es', 'es']; assert.equal(x.act('a', 'buy', { index: 1 }).ok, false);
+  assert.ok(nextDeadline(x.room) - x.now <= TIME.shop);
+  x.act('a', 'ready'); assert.equal(x.room.phase, 'shop'); x.act('b', 'ready'); assert.equal(x.room.phase, 'intro');
+  assert.equal(x.room.holeNo, 1); assert.equal(p.offers, null);
+});
+
+test('disconnect: a bot plays, the host moves, and a reconnect returns the same seat', () => {
+  const x = aiming(['a', 'b', 'c']);
+  x.shoot('b'); x.shoot('c');
+  assert.equal(x.room.phase, 'aim');
+  const out = leaveGolf(x.room, 'a', x.now);
+  assert.equal(out?.type, 'launch', 'the round does not wait for the missing player');
+  assert.equal(x.room.hostId, 'b');
+  assert.equal(x.see('b').players[0].on, false);
+  assert.ok(out.replay.events.some((e) => e.k === 'shot' && e.b === 0));
+  assert.equal(leaveGolf(x.room, 'a', x.now), null, 'a second close changes nothing');
+  const score = (x.room.players[0].score = 7);
+  assert.ok(joinGolf(x.room, 'a', 'Ani', x.now).ok);
+  assert.equal(x.see('a').you, 0); assert.equal(x.see('a').players[0].score, score);
+  assert.equal(x.room.hostId, 'b', 'the new host stays');
+  x.until('aim'); assert.equal(x.shoot('a').ok, false, 'the client must load the world first');
+  x.load('a'); assert.ok(x.shoot('a').ok);
+  assert.equal(joinGolf(x.room, 'z', 'Z', x.now).ok, false, 'no new players during a match');
+});
+
+test('empty room sleeps without alarms and wakes up on a join', () => {
+  const x = aiming();
+  x.now += 5000; leaveGolf(x.room, 'a', x.now); leaveGolf(x.room, 'b', x.now);
+  assert.equal(nextDeadline(x.room), 0);
+  assert.equal(tick(x.room, x.now + 1e7), null);
+  x.now += 1e7; joinGolf(x.room, 'b', 'B', x.now);
+  assert.ok(nextDeadline(x.room) > x.now); assert.equal(x.room.phase, 'aim'); assert.equal(x.room.hostId, 'b');
+  const l = setup(); leaveGolf(l.room, 'a', l.now); assert.equal(l.room.players.length, 1); leaveGolf(l.room, 'b', l.now); assert.equal(l.room.players.length, 0);
+});
+
+test('full match with 2 worlds: 6 holes, a second loading phase, events, and a small room row', () => {
+  const x = started(['a', 'b'], { quick: false, worlds: ['gunung', 'kuil'] });
+  x.act('a', 'add_bot');
+  let phases = '', big = 0, path = 0;
+  for (let i = 0; i < 400 && x.room.status === 'playing'; i++) {
+    if (x.room.phase === 'loading') { phases += 'L'; x.load('a', 'b'); continue; }
+    if (x.room.phase === 'event') phases += 'E';
+    if (x.room.phase === 'aim' && x.room.st.round < 4) { x.shoot('a', { a: 1.4 + (i % 5) * 0.1, p: 0.6 }); if (x.room.phase === 'aim') x.shoot('b', { a: 1.2, p: 0.9 }); if (x.room.phase !== 'aim') continue; }
+    x.next();
+    big = Math.max(big, JSON.stringify(x.room).length); assert.ok(!JSON.stringify(x.room).includes('"paths"'), 'no ball paths in the room row');
+  }
+  for (const o of x.outs) path = Math.max(path, JSON.stringify(o.replay).length);
+  assert.equal(x.room.status, 'over');
+  assert.equal(phases, 'LELE');
+  assert.equal(x.room.holeNo, 5); assert.equal(nextDeadline(x.room), 0);
+  assert.ok(x.now - T0 < 15 * 60000, `${(x.now - T0) / 60000} minutes`);
+  assert.ok(big < 8000 && path < 12000, `${big} ${path}`);
+  for (const p of x.room.players) assert.equal(p.holes.reduce((a, b) => a + b, 0), p.score);
+  assert.equal(x.act('b', 'start_game').ok, false);
+  assert.ok(x.act('a', 'start_game').ok); assert.equal(x.room.match, 2); assert.equal(x.room.players[0].score, 0);
+});
