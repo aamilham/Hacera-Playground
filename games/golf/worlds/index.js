@@ -15,7 +15,7 @@ export const WORLDS = [
   },
   {
     id: 'laut', name: 'Laut Dalam', look: 'Karang berwarna dan kapal karam di dasar laut', tip: 'Arus mendorong bola searah panah. Gelembung besar mengangkat bola ke tempat tinggi.',
-    colors: ['#ff7a6b', '#0a3a5c'], files: { 'karang_c.webp': 102136, 'karang_n.webp': 127728, 'kayu_c.webp': 32290, 'lantai_c.webp': 115010, 'lantai_n.webp': 225368 }, js: 82882
+    colors: ['#ff7a6b', '#0a3a5c'], files: { 'karang_c.webp': 102136, 'karang_n.webp': 127728, 'kayu_c.webp': 32290, 'lantai_c.webp': 115010, 'lantai_n.webp': 225368 }, js: 82881
   },
   {
     id: 'kutub', name: 'Kutub Beku', look: 'Gua es dan salju di bawah aurora', tip: 'Es sangat licin, jadi pukul pelan. Es segi enam retak lalu pecah setelah dilewati.',
