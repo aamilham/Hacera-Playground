@@ -29,9 +29,12 @@
     <div id="hint" class="hint" role="status"></div>
     <div id="dock">
       <div id="delayRow"><label for="delay">Jeda</label><input id="delay" type="range" min="0" max="3" step="0.1" value="0" /><output id="delayOut">0,0 d</output></div>
+      <div id="rivals" role="group" aria-label="Pilih lawan" hidden></div>
+      <div id="turnRow" hidden><label for="turn">Putar</label><input id="turn" type="range" min="-90" max="90" step="5" value="0" /></div>
       <div class="dock-row"><div id="hand"></div><button id="cancelBtn" class="round-btn" type="button" aria-label="Batalkan bidikan"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button><button id="fireBtn" type="button">Kunci Tembakan</button></div>
     </div>
     <button id="skipBtn" type="button" hidden>Lewati</button>
+    <button id="mapBtn" class="round-btn" type="button" aria-label="Lihat seluruh lubang" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
   </div>
 
   <section id="home" class="screen">

@@ -245,6 +245,8 @@ export class View {
     this.idle = null;
   }
 
+  setExtras(extras) { this.st = { ...this.st, extras }; }
+
   place(st, dt) {
     st.balls.forEach((b, i) => this.putBall(i, b.x, b.y, b.z, !b.done, dt, false));
   }
@@ -338,7 +340,8 @@ export class View {
     if (e.k === 'coin') { const k = C.coins[e.i]; st.taken = [...new Set([...st.taken, e.i])]; this.bursts.add([k.x, k.y + 0.4, k.z], T, { n: 22, color: '#ffc93c', color2: '#fff4c4', speed: 1.8, up: 2.6, size: 0.11 }); }
     if (e.k === 'fall' || e.k === 'splash') { b.gone = true; b.visible(false); const s = this.world.spec.splash || {}; this.bursts.add([e.x, e.y, e.z], T, { n: 46, color: s.color || c, color2: s.color2 || '#ffffff', speed: 2.2, up: 5, size: s.size || 0.2, life: 1, bright: s.bright || 2 }); this.rings.add([e.x, e.y, e.z], { color: s.color || c, r: 1.8, life: 0.8 }); }
     if (e.k === 'boom' || e.k === 'strike') { const q = ground(e.x, e.z); this.rings.add(q, { color: '#ffb347', r: e.r * 1.25, life: 0.65, fill: 1.6, bright: 3 }); this.rings.add(q, { color: '#ffffff', r: e.r * 0.8, life: 0.35, bright: 3 }); this.bursts.add([q[0], q[1] + 0.3, q[2]], T, { n: 110, color: '#ff8a2b', color2: '#ffe08a', speed: 5.5, up: 5.5, size: 0.24, life: 0.9, bright: 5 }); this.debris.add(q, 14, this.world.spec.debris || '#a08060', T); this.cam.shake = Math.max(this.cam.shake, 0.5); this.flash = 0.25; }
-    if (e.k === 'break') { st.broken = { ...st.broken, [e.id]: 1 }; const q = ground(e.x, e.z); this.debris.add(q, 22, this.world.spec.debris || '#a08060', T); this.bursts.add([q[0], q[1] + 0.3, q[2]], T, { n: 26, color: this.world.spec.debris || '#d0b090', speed: 2.4, up: 2.5, size: 0.3, life: 0.8, bright: 0.6 }); this.cam.shake = Math.max(this.cam.shake, 0.2); }
+    if (e.k === 'break' && e.id === 'tembok') st.extras = st.extras.filter((q) => q.type !== 'tembok' || Math.hypot(q.x - e.x, q.z - e.z) > 0.1); // a broken wall is gone at once
+    if (e.k === 'break') { st.broken = { ...st.broken, [e.id]: 1 }; const q = ground(e.x, e.z); this.debris.add(q, e.id === 'tembok' ? 34 : 22, e.id === 'tembok' ? '#e0703a' : this.world.spec.debris || '#a08060', T); this.bursts.add([q[0], q[1] + 0.3, q[2]], T, { n: 26, color: this.world.spec.debris || '#d0b090', speed: 2.4, up: 2.5, size: 0.3, life: 0.8, bright: 0.6 }); this.cam.shake = Math.max(this.cam.shake, 0.2); }
     if (e.k === 'portal') { const k = C.portals[e.i], pc = this.world.spec.style.colors?.portal || ['#7ff6ff', '#8a5cff']; for (const [at, y, q] of [[k.a, k.ya, pc[0]], [k.b, k.yb, pc[1]]]) { this.rings.add([at[0], y, at[1]], { color: q, r: 1.8, life: 0.6, fill: 1 }); this.bursts.add([at[0], y + 0.3, at[1]], T, { n: 34, color: q, speed: 2, up: 4.5, size: 0.13, life: 0.9 }); } b.trail.clear(); }
     if (e.k === 'pad' || e.k === 'release') { this.rings.add([p[0], p[1] - R, p[2]], { color: c, r: 1.4, life: 0.5, fill: 0.6 }); this.bursts.add(p, T, { n: 30, color: '#ffffff', color2: c, speed: 2.4, up: 3, size: 0.16 }); if (e.k === 'release') this.cam.shake = Math.max(this.cam.shake, 0.16); }
     if (e.k === 'switch') { const s = C.switches[e.i]; if (e.on) st.flags = { ...st.flags, [s.flag]: this.clock }; else { const f = { ...st.flags }; delete f[s.flag]; st.flags = f; } this.rings.add(ground(s.x, s.z), { color: '#9ff', r: 2.2, life: 0.8, fill: 0.8 }); }
@@ -381,16 +384,8 @@ export class View {
   showAim(aim) {
     this.aim = aim;
     this.arrow.visible = this.dots.visible = !!aim && aim.p > 0;
-    const c = aim?.card;
-    const spot = c && (c.x !== undefined || c.to !== undefined);
-    this.spot.visible = !!spot;
-    if (spot) {
-      const q = c.to !== undefined ? this.st.balls[c.to] : c, r = { bom: 2.8, es: 1.9, tembok: 1.3 }[c.id] || 0.7;
-      this.spot.position.set(q.x, this.hole.C.top(q.x, q.z) + 0.07, q.z); this.spot.scale.setScalar(r);
-      this.spot.material.uniforms.uC.value.set({ bom: '#ff6a3d', es: '#7fe3ff', tembok: '#ffb36b', tukar: '#d58bff' }[c.id] || '#ffd34d');
-    }
-    if (!aim || !(aim.p > 0)) return;
-    const key = `${aim.a.toFixed(3)}|${aim.p.toFixed(3)}|${aim.d}|${c?.id}`;
+    if (!aim || !(aim.p > 0)) { this.aimKey = ''; return; }
+    const c = aim.card, key = `${aim.a.toFixed(3)}|${aim.p.toFixed(3)}|${aim.d}|${JSON.stringify(c)}`;
     const col = new THREE.Color().setHSL(0.36 - aim.p * 0.36, 0.95, 0.56);
     this.arrow.material.uniforms.uC.value.copy(col).multiplyScalar(1.3); this.dots.material.uniforms.uC.value.copy(col).lerp(new THREE.Color('#fff'), 0.55).multiplyScalar(1.25);
     if (key === this.aimKey) return;
@@ -406,6 +401,16 @@ export class View {
       m.makeScale(s, 1, s).setPosition(p[0], p[1] - R + 0.07, p[2]); this.dots.setMatrixAt(k++, m);
     }
     this.dots.count = k; this.dots.instanceMatrix.needsUpdate = true;
+  }
+
+  // The own card while aiming. c: entry of cardPlan(). Walls and ice are part of the state. moving: the player still moves it.
+  showCard(c, moving = false) {
+    const bomb = this.cardKit[0], r = { bom: 2.8, es: 2.1, tembok: 1.6 }[c?.id];
+    bomb.visible = c?.id === 'bom'; this.spot.visible = bomb.visible || Boolean(moving && r);
+    if (!r) return;
+    const y = this.hole.C.top(c.x, c.z);
+    bomb.position.set(c.x, y, c.z); this.spot.position.set(c.x, y + 0.07, c.z); this.spot.scale.setScalar(r);
+    this.spot.material.uniforms.uC.value.set({ bom: '#ff6a3d', es: '#7fe3ff', tembok: '#ffb36b' }[c.id]);
   }
 
   // Ping-pong preview of moving parts while a player aims: it shows what happens in the next 3 s.
@@ -429,9 +434,13 @@ export class View {
 
   // ---------- Camera ----------
 
+  // aim: behind the own ball. map: the whole hole from above. over: all balls from above, the same for every player.
+  get high() { return this.mode === 'over' || this.mode === 'map'; }
+
+  // o.keep: go back to the last direction of the aim view
   setMode(mode, o = {}) {
     this.mode = mode; this.modeT = 0; this.modeO = o;
-    if (mode === 'aim') {
+    if (mode === 'aim' && !o.keep) {
       const b = this.st.balls[this.me] || this.st.balls[0], p = navPath(this.hole.C.hole, this.st, b.x, b.z, b.y - R), q = p[Math.min(9, p.length - 1)] || this.hole.C.cup;
       this.user = { yaw: Math.atan2(q.z - b.z, q.x - b.x), pitch: 0.5, zoom: this.user.zoom || 1 };
       if (o.snap) this.snap = true;
@@ -439,11 +448,11 @@ export class View {
   }
 
   orbit(dx, dy) { this.user.yaw += dx * 0.0062; this.user.pitch = clamp(this.user.pitch + dy * 0.0045, 0.1, 1.35); }
-  zoom(k) { this.user.zoom = clamp(this.user.zoom * k, 0.6, 2.4); }
+  zoom(k) { if (this.mode === 'map') this.map.dist = clamp(this.map.dist * k, 9, this.far); else this.user.zoom = clamp(this.user.zoom * k, 0.6, 2.4); }
 
   stepCamera(dt) {
     // Balls that are far from the shared camera are drawn larger, so they stay easy to see.
-    const big = this.mode === 'over' ? clamp(this.cam.dist / 17, 1, 1.7) : 1; for (const q of this.balls) q.show += (big - q.show) * Math.min(1, dt * 4);
+    const big = this.high ? clamp(this.cam.dist / 17, 1, 1.7) : 1; for (const q of this.balls) q.show += (big - q.show) * Math.min(1, dt * 4);
     const w = this.want, c = this.cam, C = this.hole.C, tall = this.w < this.h;
     this.modeT += dt;
     let stiff = 5;
@@ -452,10 +461,10 @@ export class View {
       const u = this.user, x = this.idle?.moves ? b.x : this.st.balls[this.me].x, z = this.idle?.moves ? b.z : this.st.balls[this.me].z, ahead = 2.9 * u.zoom * Math.cos(u.pitch);
       Object.assign(w, { x: x + Math.cos(u.yaw) * ahead, y: this.st.balls[this.me].y + 0.3, z: z + Math.sin(u.yaw) * ahead, yaw: u.yaw, pitch: u.pitch, dist: (tall ? 10.4 : 8) * u.zoom });
       stiff = this.modeT < 0.9 ? 3.5 : 12;
-    } else if (this.mode === 'over') {
+    } else if (this.high) {
       // The same picture for every player: high, toward the hole, with all balls in view
-      const F = this.rev?.focus || { pts: this.inPlay(), pitch: HIGH };
-      if (F.pts.length) Object.assign(w, this.fit(F), { yaw: Math.PI / 2, pitch: F.pitch });
+      const map = this.mode === 'map', F = map ? this.whole() : this.rev?.focus || { pts: this.inPlay(), pitch: HIGH };
+      if (F.pts.length) Object.assign(w, map ? this.map : this.fit(F), { yaw: Math.PI / 2, pitch: F.pitch });
       G.uBalls.value.forEach((u, i) => { const p = F.pts[i]; u.w = p ? 1 : 0; if (p) { u.x = p.x; u.y = p.y; u.z = p.z; } });
       this.low = F.pts.reduce((m, p) => Math.min(m, p.y), F.pts[0]?.y ?? this.low ?? 0);
       stiff = F.stiff || 2.8;
@@ -484,9 +493,9 @@ export class View {
     this.camera.lookAt(c.x + sx * 0.5, c.y + sy * 0.5, c.z);
     Object.assign(G.uEye.value, { x: c.x, y: c.y, z: c.z, w: this.mode === 'show' || this.mode === 'fly' ? 0 : 1 });
     if (this.mode === 'aim' && b?.on) Object.assign(G.uEye.value, { x: b.x, y: b.y, z: b.z });
-    if (this.mode === 'over') Object.assign(G.uEye.value, { y: this.low, w: 2 });
+    if (this.high) Object.assign(G.uEye.value, { y: this.low, w: 2 });
     // The blur at the top and bottom would hide balls in the high view.
-    const g1 = this.post.final.uniforms.g1.value, tilt = (this.post.look.tilt ?? 0.7) * (this.mode === 'over' ? 0.15 : 1); g1.x += (tilt - g1.x) * Math.min(1, dt * 3);
+    const g1 = this.post.final.uniforms.g1.value, tilt = (this.post.look.tilt ?? 0.7) * (this.high ? 0.15 : 1); g1.x += (tilt - g1.x) * Math.min(1, dt * 3);
     // Move the picture up while a panel covers the bottom of the screen
     this.lift += ((this.liftTo || 0) - this.lift) * Math.min(1, dt * 4);
     if (this.lift > 0.002) this.camera.setViewOffset(this.w, this.h, 0, this.h * this.lift, this.w, this.h); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
@@ -497,6 +506,24 @@ export class View {
     const P = this.play_, low = this.hole.C.yMin - 0.5, on = this.balls.filter((b) => b.on && !b.gone && b.y > low), pts = on.map((b) => ({ x: b.x, y: b.y, z: b.z }));
     if (P) for (const b of on) { const i = this.balls.indexOf(b), p = P.paths[i]; if (p) { const q = this.at(p, i, P.t + 0.6, P.ahead); if (q[1] > low) pts.push({ x: q[0], y: q[1], z: q[2] }); } }
     return pts;
+  }
+
+  // Map while aiming. The player can move and zoom it. pts: start with these places, the first one is the most important. Without it: the whole course.
+  openMap(pts) {
+    const F = this.whole(), near = (p) => this.fit({ ...F, pts: p, min: 19, top: 0.4 });
+    this.map = this.fit(F); this.far = this.map.dist;
+    if (pts) { const all = near(pts); this.map = all.dist < 30 ? all : near([pts[0]]); }
+    this.setMode('map');
+  }
+  pan(dx, dy) {
+    const [x0, z0, x1, z1] = this.hole.C.bounds, k = (2 * this.map.dist * Math.tan((this.camera.fov * Math.PI) / 360)) / this.h;
+    this.map.x = clamp(this.map.x + dx * k, x0 - 2, x1 + 2); this.map.z = clamp(this.map.z + (dy * k) / Math.sin(1.2), z0 - 4, z1 + 3);
+  }
+
+  // The whole course, above the buttons of the aim phase
+  whole() {
+    const [x0, z0, x1, z1] = this.hole.C.bounds, y = this.hole.C.cup.y;
+    return { pts: [...this.balls.filter((b) => b.on).map((b) => ({ x: b.x, y: b.y, z: b.z })), { x: x0, y, z: z0 }, { x: x1, y, z: z0 }, { x: x0, y, z: z1 }, { x: x1, y, z: z1 }], pitch: 1.2, side: 0.94, top: 0.66, bottom: -0.58, stiff: 9 };
   }
 
   // Camera target and distance that show all points, for a camera that looks toward +z. Limits are parts of half a screen.
@@ -516,7 +543,7 @@ export class View {
 
   /** o: { plan: cardPlan(), shots, card: seconds for each card, time: function that returns the seconds since the start, onCard, onEffect, onAims } */
   reveal(o) {
-    this.showAim(null); this.hold = 0; this.off = {};
+    this.showAim(null); this.showCard(null); this.hold = 0; this.off = {};
     this.rev = { ...o, seen: 0, done: 0, focus: null }; this.setMode('over');
   }
 
@@ -597,7 +624,7 @@ export class View {
   // real: time since the last frame. A replay must keep up with the room on a slow phone.
   frame(dt, real = dt) {
     if (this.rev) this.stepReveal();
-    if (this.play_) this.stepPlay(real); else if (this.rev) this.stepIdle(dt); else if (this.mode === 'aim' || this.mode === 'fly' || this.mode === 'show') this.stepIdle(dt); else if (this.st.balls.length) this.place(this.st, dt);
+    if (this.play_) this.stepPlay(real); else if (this.rev) this.stepIdle(dt); else if (this.mode === 'aim' || this.mode === 'map' || this.mode === 'fly' || this.mode === 'show') this.stepIdle(dt); else if (this.st.balls.length) this.place(this.st, dt);
     this.stepCamera(dt);
     this.onEvent('frame', dt);
     this.render(dt);
@@ -613,6 +640,7 @@ export class View {
     h.view.update(dt, this.clock, this.st); h.view.tilt(dt, this.balls);
     h.deco.update?.(dt, this.clock, this.st, this); this.world.spec.update?.(dt, this.clock, this.st, this);
     this.rings.update(dt); this.debris.update(this.time);
+    if (this.cardKit?.[0].visible) this.cardKit[0].userData.update(this.time);
     this.world.marks?.render();
     this.world.sky.position.copy(this.camera.position);
     if (this.arrow.visible && this.aim) {

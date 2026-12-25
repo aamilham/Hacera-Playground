@@ -251,14 +251,15 @@ export class CourseView {
     const key = JSON.stringify(extras);
     if (key === this.cardKey) return;
     this.cardKey = key;
-    for (const n of this.cards) { this.root.remove(n); n.traverse((o) => { if (o.geometry && !o.userData.keep) o.geometry.dispose(); o.material?.dispose?.(); }); }
+    // Keep a wall or ice patch that is still there. The own card (mine) moves while the player places it.
+    const old = [...this.cards], same = (p, e) => p.type === e.type && !p.mine === !e.mine && (e.mine || (p.x === e.x && p.z === e.z));
     this.cards = extras.map((e) => {
-      const y = this.C.top(e.x, e.z);
-      const n = e.type === 'es' ? icePatch(e.r) : cardWall();
-      n.position.set(e.x, y, e.z); n.rotation.y = -(e.a || 0); n.userData.born = this.time;
-      this.root.add(n);
+      const i = old.findIndex((q) => same(q.userData.e, e)), n = i < 0 ? (e.type === 'es' ? icePatch(e.r) : cardWall()) : old.splice(i, 1)[0];
+      if (i < 0) { n.userData.born = this.time; this.root.add(n); }
+      n.userData.e = e; n.position.set(e.x, this.C.top(e.x, e.z), e.z); n.rotation.y = -(e.a || 0);
       return n;
     });
+    for (const n of old) { this.root.remove(n); n.traverse((o) => { if (o.geometry && !o.userData.keep) o.geometry.dispose(); o.material?.dispose?.(); }); }
   }
 
   // clock: hole time. st: hole state (flags, broken, taken, extras, round).

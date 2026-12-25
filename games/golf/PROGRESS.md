@@ -21,6 +21,9 @@ Room status: `lobby`, `playing`, `over`. Phases while playing: `loading`, `intro
 - The bomb explodes at the start of `roll`, not in the reveal, because it moves balls that already have an aim.
 
 ## Decisions
+- Es, Tembok, and Bom can be placed anywhere on the hole. A wall takes an angle from the player and cannot cover the hole (`beside` in `engine.js`).
+- While a player aims, the picture shows the own card: the wall, the ice, the bomb, or the swapped balls. The server state does not change until the roll.
+- A wall breaks only from a hard hit straight at it, or from a bomb. The engine sends a `break` event, so the picture removes it at once.
 - Slow motion near the hole runs only in the best-shot replay. In the shared roll view it looked like lag.
 - The server sends sparse path points. `pathAt` draws a smooth curve between them and keeps hits sharp.
 - In `reveal` and `roll`, every player sees the same high camera (57 degrees, toward the hole) that keeps all balls in view. Balls are drawn up to 1.7 times larger when the camera is far away.

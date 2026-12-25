@@ -43,8 +43,7 @@ export const CARDS = {
   magnet: { name: 'Magnet', cost: 3, aim: 'self', text: 'Tertarik ke lubang' },
   lompat: { name: 'Lompat', cost: 3, aim: 'self', text: 'Lompati celah di depan' }
 };
-export const SPOT_RANGE = 14;
-const ES_R = 1.9, WALL_LEN = 2.6, BOMB_R = 2.8;
+export const ES_R = 1.9, WALL_LEN = 2.6, BOMB_R = 2.8;
 
 // ---------- Small helpers ----------
 
@@ -329,22 +328,32 @@ export function startEvent(hole, st) {
 export const REVEAL = { card: 1.5, fast: 1, pan: 0.9, count: 3 };
 export const revealTimes = (cards) => { const card = cards > 3 ? REVEAL.fast : REVEAL.card; return { card, cards: cards * card, total: cards * card + REVEAL.pan + REVEAL.count }; };
 
+// A wall may not cover the hole. Move it just far enough to the side.
+function beside(cup, x, z, a) {
+  const c = Math.cos(a), s = Math.sin(a), along = clamp((cup.x - x) * c + (cup.z - z) * s, -WALL_LEN / 2, WALL_LEN / 2);
+  const dx = x + c * along - cup.x, dz = z + s * along - cup.z, d = Math.hypot(dx, dz), need = CUP_R + 0.18 + R * 2;
+  if (d >= need) return { x, z };
+  return d > 0.01 ? { x: x + (dx / d) * (need - d), z: z + (dz / d) * (need - d) } : { x: x - s * need, z: z + c * need };
+}
+
 /** Cards of one round in the order in which they take effect. The simulation and the reveal use the same list. */
 export function cardPlan(hole, st, shots) {
-  const n = st.balls.length, at = st.balls.map((b) => [b.x, b.z]), played = [], plan = [];
+  const n = st.balls.length, [x0, z0, x1, z1] = compile(hole).bounds, played = [], plan = [];
   for (let k = 0; k < n; k++) { const i = (k + st.round) % n; if (shots[i]?.card && !st.balls[i].done) played.push([i, shots[i].card]); }
   played.sort((p, q) => CARD_ORDER.indexOf(p[1].id) - CARD_ORDER.indexOf(q[1].id));
   for (const [i, c] of played) {
     const e = { b: i, id: c.id }, until = st.round + 1;
     if (c.id === 'tukar') {
       if (!st.balls[c.to] || c.to === i || st.balls[c.to].done) continue;
-      e.to = c.to; [at[i], at[c.to]] = [at[c.to], at[i]];
+      e.to = c.to;
     }
-    if (c.x !== undefined) {
-      const dx = c.x - at[i][0], dz = c.z - at[i][1], k = Math.min(1, SPOT_RANGE / (Math.hypot(dx, dz) || 1));
-      e.x = at[i][0] + dx * k; e.z = at[i][1] + dz * k;
+    if (c.x !== undefined) { e.x = clamp(c.x, x0, x1); e.z = clamp(c.z, z0, z1); }
+    if (c.id === 'tembok') {
+      // Without an angle from the player, the wall stands across the way to the hole.
+      const a = c.a ?? navDir(hole, st, e.x, e.z) + Math.PI / 2;
+      Object.assign(e, beside(compile(hole).cup, e.x, e.z, a));
+      e.extra = { type: 'tembok', x: e.x, z: e.z, a, until };
     }
-    if (c.id === 'tembok') e.extra = { type: 'tembok', x: e.x, z: e.z, a: navDir(hole, st, e.x, e.z) + Math.PI / 2, until };
     if (c.id === 'es') e.extra = { type: 'es', x: e.x, z: e.z, r: ES_R, until };
     plan.push(e);
   }
@@ -366,7 +375,7 @@ export function cleanShot(raw, player) {
   if (c && Object.hasOwn(CARDS, c.id) && player.cards.includes(c.id)) {
     const kind = CARDS[c.id].aim;
     if (kind === 'self') shot.card = { id: c.id };
-    if (kind === 'spot' && Number.isFinite(c.x) && Number.isFinite(c.z)) shot.card = { id: c.id, x: c.x, z: c.z };
+    if (kind === 'spot' && Number.isFinite(c.x) && Number.isFinite(c.z)) shot.card = { id: c.id, x: c.x, z: c.z, ...(c.id === 'tembok' && Number.isFinite(c.a) ? { a: c.a % (Math.PI * 2) } : {}) };
     if (kind === 'rival' && Number.isInteger(c.to)) shot.card = { id: c.id, to: c.to };
   }
   return shot;
@@ -457,13 +466,15 @@ export function simulate(hole, st, shots, opts = {}) {
     ev('break', { id, x, z });
   };
 
+  const crash = (e) => { e.until = 0; ev('break', { id: 'tembok', x: e.x, z: e.z }); };
+
   function explode(x, z, r, power, owner, dist = r) {
     for (const s of C.segs) {
       if (!s.brk || s.off || s.kind === 'rail') continue;
       if (segDist(s, x, z) < dist) breakId(s.brk, (s.ax + s.bx) / 2, (s.az + s.bz) / 2);
     }
     for (const f of C.floors) if (f.weak && f.id && !f.off && (inPoly(f.poly, x, z) || Math.hypot(f.cx - x, f.cz - z) < r * 0.8)) breakId(f.id, f.cx, f.cz);
-    for (const e of extras) if (e.type === 'tembok' && Math.hypot(e.x - x, e.z - z) < r) e.until = 0;
+    for (const e of extras) if (e.type === 'tembok' && e.until >= st.round && Math.hypot(e.x - x, e.z - z) < r) crash(e);
     for (const b of balls) {
       if (!b.live) continue;
       const dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz);
@@ -647,8 +658,8 @@ export function simulate(hole, st, shots, opts = {}) {
     }
     for (const s of blocks) {
       if (s.card.until < st.round) continue;
-      const v = Math.hypot(b.vx, b.vz);
-      if (segHit(b, s, 0, 0, false) && v * (b.heavy ? 1.8 : 1) > 10.5) { s.card.until = 0; ev('break', { id: 'tembok', x: s.card.x, z: s.card.z }); }
+      const v = Math.abs(b.vz * Math.cos(s.card.a) - b.vx * Math.sin(s.card.a)); // only the speed toward the wall counts
+      if (segHit(b, s, 0, 0, false) && v * (b.heavy ? 1.8 : 1) > 10.5) crash(s.card);
     }
     for (const s of C.cell(b.x, b.z).s) if (!s.off) segHit(b, s, 0, 0, false);
 
@@ -840,7 +851,7 @@ export function simulate(hole, st, shots, opts = {}) {
           b.vx += Math.cos(s.a) * v; b.vz += Math.sin(s.a) * v;
           if (b.hop) { b.vy = 6.6; b.ground = null; b.y += 0.06; }
           b.shot = true;
-          ev('shot', { b: b.i, p: Math.round(s.p * 100) / 100 });
+          ev('shot', { b: b.i, p: Math.round(s.p * 100) / 100, ...(b.hop ? { hop: 1 } : {}) });
           rec?.add(b.i, tick, b, true);
         }
       }

@@ -416,7 +416,7 @@ export default function build(k) {
         if (near && (sprayT += dt) > 1.7) { sprayT = 0; quake = 1; const x = -5 + rand() * 8; v.debris.add([x, 1.6, 31], 7, '#7fb4dc', v.time); for (let q = 0; q < 3; q++) v.bursts.add([-6 + rand() * 7, 2.6 + rand() * 1.4, 31.4], v.time, { n: 22, color: '#dfeaff', color2: '#ffffff', speed: 0.9, up: 0.4, size: 0.3, life: 1.3, bright: 0.9 }); v.cam.shake = max(v.cam.shake, 0.09); }
         quake *= Math.exp(-dt * 2.4);
         for (const m of mine) { const u = m.userData.heat, n = st.uses?.[m.userData.id] || 0; u.value += ((n ? 1 : 0) - u.value) * min(1, dt * 5); }
-        if (roof) roof.visible = v.mode !== 'over' || v.camera.position.y < 7; // the high camera looks down through the roof
+        if (roof) roof.visible = !v.high || v.camera.position.y < 7; // the high camera looks down through the roof
         if (dam) { const q = on ? step(1.9, 2.7, age) : 0; dam.position.y = -4.4 * q; dam.rotation.z = q * 0.25; dam.visible = q < 0.98; if (on && age > 1.9 && age < 3 && !broke) { broke = true; for (const z of [15, 17, 19]) { v.bursts.add([-1.7, 0.6, z], v.time, { n: 46, color: '#bfeeff', color2: '#ffffff', speed: 3.6, up: 5.5, size: 0.24, life: 1, bright: 1.6 }); v.debris.add([-1.7, 0.4, z], 12, '#a8dcf4', v.time); } v.cam.shake = max(v.cam.shake, 0.7); } if (!on) broke = false; }
         if (wreck) { const q = on ? step(1.6, 2.9, age) : 0; wreck.rotation.x = -0.24 * q; wreck.rotation.y = 0.1 * q; wreck.position.set(-2.8 - 0.5 * q, -0.35 - 0.75 * q + (on && age < 3 ? sin(age * 31) * 0.05 * step(1.2, 1.7, age) : 0), 33.4 - 1.5 * q); wreck.rotation.z = sin(v.time * 26) * 0.012 * quake; }
         // New parts wait until the avalanche arrives.

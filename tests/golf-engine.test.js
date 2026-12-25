@@ -194,7 +194,7 @@ test('the card list of the reveal matches the simulation', () => {
   assert.deepEqual(plan.map((c) => c.id), ['tukar', 'tembok', 'es'], 'a swap with nobody is not a card');
   assert.deepEqual(res.replay.events.filter((e) => e.k === 'card').map((e) => [e.b, e.id]), plan.map((c) => [c.b, c.id]));
   assert.deepEqual(res.st.extras, plan.filter((c) => c.extra).map((c) => c.extra));
-  assert.ok(Math.abs(Math.hypot(plan[2].x - 3, plan[2].z - 3) - 14) < 0.01, 'the range counts from the place after the swap');
+  assert.ok(plan[2].z < 50 && plan[2].z > 38, 'a spot outside of the course moves to its edge');
 });
 
 test('the drawn movement is as smooth as the simulation, and a hit stays sharp', () => {
@@ -207,6 +207,23 @@ test('the drawn movement is as smooth as the simulation, and a hit stays sharp',
   assert.ok(mean(jumps(speed(drawn))) < mean(truth) * 2.5, `${mean(jumps(speed(drawn)))} ${mean(truth)}`);
   drawn.forEach((q, i) => assert.ok(Math.hypot(q[1] - real[i * 2][1], q[2] - real[i * 2][2]) < 0.05, `off at ${q[0]}`));
   assert.ok(drawn.every((q) => q[2] < 14), 'the ball never passes the wall');
+});
+
+test('a wall card: any place, any angle, never on the hole, and gone when it breaks', () => {
+  const h = make({ cup: [0, 20] }), st = at(h, [0, 0], [3, 1]), wallAt = (o) => cardPlan(h, st, [shot(UP, 0.1, { card: { id: 'tembok', ...o } }), null])[0].extra;
+  assert.equal(wallAt({ x: 1, z: 35, a: 0.7 }).a, 0.7);
+  assert.ok(Math.abs(Math.sin(wallAt({ x: 0, z: 8 }).a)) < 0.2, 'without an angle it stands across the way');
+  for (let k = 0; k < 40; k++) {
+    const a = k * 0.4, e = wallAt({ x: Math.cos(k) * 1.2, z: 20 + Math.sin(k * 1.7) * 1.2, a }), c = Math.cos(a), q = Math.sin(a), u = Math.max(-1.3, Math.min(1.3, (0 - e.x) * c + (20 - e.z) * q));
+    assert.ok(Math.hypot(e.x + c * u, e.z + q * u - 20) > 1, `wall ${k} covers the hole`);
+  }
+  assert.equal(cleanShot({ a: 1, p: 1, card: { id: 'tembok', x: 1, z: 1, a: 'x' } }, { cards: ['tembok'] }).card.a, undefined);
+  // A bomb next to a wall breaks it, and the screen gets an event for it.
+  const both = run(h, [[0, 0], [3, 1]], [shot(UP, 0.05, { card: { id: 'tembok', x: 0, z: 8 } }), shot(UP, 0.05, { card: { id: 'bom', x: 1, z: 8 } })]);
+  assert.equal(both.st.extras.length, 0); assert.ok(both.replay.events.some((e) => e.k === 'break' && e.id === 'tembok'));
+  // A fast ball that only touches the end of the wall does not break it.
+  const touch = at(h, [-0.42, 0]); touch.extras = [{ type: 'tembok', x: 0, z: 3, a: UP, until: 5 }];
+  assert.equal(simulate(h, touch, [shot(UP, 1)]).st.extras.length, 1);
 });
 
 test('launch delay is respected, and a player without a shot stays', () => {
