@@ -3,7 +3,7 @@
 export const WORLDS = [
   {
     id: 'kuil', name: 'Kuil Melayang', look: 'Candi di atas awan saat senja', tip: 'Portal melempar bola ke sisi lain. Lihat arah panah cahaya sebelum masuk.',
-    colors: ['#ff9a56', '#5b2a6e'], files: { 'batu_c.webp': 88282, 'batu_n.webp': 146058, 'lantai_c.webp': 19446, 'lantai_n.webp': 10058, 'lantai_r.webp': 10180, 'ukir_c.webp': 194682, 'ukir_n.webp': 228946 }, js: 33609
+    colors: ['#ff9a56', '#5b2a6e'], files: { 'batu_c.webp': 88282, 'batu_n.webp': 146058, 'lantai_c.webp': 19446, 'lantai_n.webp': 10058, 'lantai_r.webp': 10180, 'ukir_c.webp': 194682, 'ukir_n.webp': 228946 }, js: 35181
   },
   {
     id: 'gunung', name: 'Gunung Api', look: 'Kolom basal di atas danau lava', tip: 'Meriam melontarkan bola jauh ke depan. Titian retak runtuh setelah dilewati dua kali.',

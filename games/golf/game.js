@@ -166,7 +166,7 @@ function pop(b, text, cls, wait = 0) {
   if (!b) return;
   const p = view.screen(b.x, b.y + 0.4, b.z), el = document.createElement('div');
   p.y += ($('labels').querySelectorAll('.pop').length % 5) * 34; // many labels at once must not overlap
-  el.className = `pop ${cls}`; el.style.transform = `translate(${Math.max(70, Math.min(view.w - 70, p.x))}px, ${Math.max(150, p.y)}px)`; el.innerHTML = `<i style="animation-delay:${wait}ms">${esc(text)}</i>`;
+  el.className = `pop ${cls}`; el.style.transform = `translate(${Math.max(95, Math.min(view.w - 95, p.x))}px, ${Math.max(150, p.y)}px)`; el.innerHTML = `<i style="animation-delay:${wait}ms">${esc(text)}</i>`;
   $('labels').append(el); setTimeout(() => el.remove(), 1600 + wait);
 }
 let bannerTimer = 0;

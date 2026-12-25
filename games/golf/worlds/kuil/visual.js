@@ -14,6 +14,15 @@ vec3 sky(vec3 d) {
   return mix(c, mix(uFogA.rgb, uFogB.rgb, pow(sd, 5.0)), smoothstep(0.03, -0.08, h));
 }`;
 
+// Kawung, a batik pattern: four seeds around each point of a grid. 1 on the outline and on the core of a seed.
+const KAWUNG = /* glsl */`
+float kawung(vec2 p) {
+  p = abs(fract(p) - 0.5);
+  vec2 q = vec2(p.x + p.y - 0.5, p.x - p.y) * 0.7071;
+  float e = length(q / vec2(0.31, 0.15));
+  return max(smoothstep(0.24, 0.10, abs(e - 0.86)), smoothstep(0.034, 0.018, abs(q.y)) * smoothstep(0.13, 0.10, abs(q.x)));
+}`;
+
 export default function build(k) {
   const { THREE, geo, fx, mat, fxMat, floorMat, maps, rand } = k;
 
@@ -23,11 +32,13 @@ export default function build(k) {
   const MOSS = 'float ms = smoothstep(0.52, 0.72, fbm(vWp.xz * 0.11 + vWp.y * 0.07) + (sat(wn.y) - 0.5) * 0.35); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.26, 0.10), ms * 0.75);';
   const slab = maps('lantai', 0.8);
   const floor = floorMat({
-    ...slab, color: '#ffffff', roughness: 0.9, envMapIntensity: 0.9, rim: ['#ffb27a', 0.25, 4], uniforms: { uGold: { value: new THREE.Color('#ffc565') } }, pars: 'uniform vec3 uGold;',
+    ...slab, color: '#ffffff', roughness: 0.9, envMapIntensity: 0.9, rim: ['#ffb27a', 0.25, 4], uniforms: { uGold: { value: new THREE.Color('#ffc565') } }, pars: `uniform vec3 uGold; ${KAWUNG}`,
     surf: `float g1 = nz(vWp.xz * 0.045).r, g2 = nz(vWp.xz * 0.31).b;
-      diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.28, 1.0, 0.72) * 1.75, diffuseColor.rgb * 1.2, 0.35) * mix(vec3(0.8, 0.78, 0.9), vec3(1.14, 1.06, 0.95), g1) * (0.86 + 0.28 * g2);
+      diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.22, 1.04, 0.76) * 1.75, diffuseColor.rgb * 1.2, 0.3) * mix(vec3(0.8, 0.78, 0.9), vec3(1.14, 1.06, 0.95), g1) * (0.86 + 0.28 * g2);
       float band = smoothstep(0.30, 0.33, de) * smoothstep(0.60, 0.57, de); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.42, 0.44), band);
-      float gl = smoothstep(0.035, 0.02, abs(de - 0.30)) + smoothstep(0.035, 0.02, abs(de - 0.60));
+      float nr = smoothstep(17.0, 9.0, length(vWp - cameraPosition));
+      float kb = kawung(vWp.xz / 1.5) * smoothstep(0.75, 1.0, de) * smoothstep(0.3, 0.55, g2 + g1 * 0.25); diffuseColor.rgb *= 1.0 - kb * 0.17;
+      float gl = smoothstep(0.035, 0.02, abs(de - 0.30)) + smoothstep(0.035, 0.02, abs(de - 0.60)) + kawung(vWp.xz / 0.3) * step(0.33, de) * step(de, 0.57) * nr * 0.8;
       gl *= smoothstep(0.25, 0.5, g2 + 0.12); diffuseColor.rgb = mix(diffuseColor.rgb, uGold, gl * 0.85); metalnessFactor = mix(metalnessFactor, 0.9, gl); roughnessFactor = mix(roughnessFactor, 0.32, gl); totalEmissiveRadiance += uGold * gl * 0.10;
       float ms = smoothstep(0.62, 0.8, g1 * 0.75 + g2 * 0.35 + smoothstep(0.5, 0.0, min(dw, de)) * 0.2); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.40, 0.10) * (0.7 + g2 * 0.7), ms * 0.75); roughnessFactor = mix(roughnessFactor, 1.0, ms);`
   });
@@ -40,6 +51,12 @@ export default function build(k) {
   const bark = mat({ color: '#6b4a3c', roughness: 1, vertexColors: true, rim: RIM });
   const pink = leafMat({ color: '#d2476e', tip: '#ffb3a8', glow: 1.3 }), green = leafMat({ color: '#3f6b32', tip: '#a8bf4e', glow: 0.9 });
   const red = clothMat({ color: '#c8202f', emissive: '#7a0b14', emissiveIntensity: 0.5, surf: 'float st = step(0.93, fract(vWp.y * 1.6)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.72, 0.25), st);' });
+  // The guardian's stone. The carvings glow from the feet to the head when it wakes.
+  const idol = mat({
+    ...maps('ukir', 0.75, 'cn'), color: '#d99a78', roughness: 0.92, vertexColors: true, rim: RIM, uniforms: { uWake: { value: 0 } }, vpars: 'varying vec3 vP;', vert: 'vP = position;', pars: `varying vec3 vP; uniform float uWake; ${KAWUNG}`,
+    surf: `${PALE} float kw = kawung((abs(wn.y) > 0.75 ? vP.xz : vec2(atan(vP.x, 0.35 - vP.z) * 1.9, vP.y)) * 0.8) * smoothstep(4.9, 4.5, vP.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.36, 0.16), kw * 0.6); roughnessFactor = mix(roughnessFactor, 0.5, kw); // no carvings on the face
+      float up = smoothstep(0.0, 1.2, uWake * 9.5 - vP.y) * smoothstep(0.12, 0.7, uWake); totalEmissiveRadiance += vec3(1.0, 0.40, 0.10) * kw * up * (1.5 + 0.9 * sin(vP.y * 1.6 - uT * 3.5));`
+  });
   const eyes = mat({ color: '#2a1208', emissive: '#ff3a12', emissiveIntensity: 0.4 });
   const crack = mat({ ...maps('ukir', 0.75, 'cn'), color: '#b98d80', roughness: 0.95, vertexColors: true, rim: RIM, surf: 'float cr = smoothstep(0.05, 0.0, abs(nz(vec2(vWp.x + vWp.z, vWp.y) * 0.42).r - 0.5)); diffuseColor.rgb *= 1.0 - cr * 0.7; totalEmissiveRadiance += vec3(1.0, 0.42, 0.12) * cr * (0.7 + 0.4 * sin(uT * 3.0));' });
 
@@ -158,7 +175,7 @@ export default function build(k) {
 
   // ---------- Guardian statue (Dwarapala) ----------
   const guardian = () => {
-    const g = new THREE.Group(), b = new geo.Batch(), S = geo.ball(1, 14, 10), L = (pts, n = 8) => geo.lathe(pts, n, 0.35), add = (geom, p, r, s, t = '#e6bd9c') => b.add(geom, carved, p, r, s, t), trim = (geom, p, r, s, t = '#ffd9b0') => b.add(geom, plain, p, r, s, t);
+    const g = new THREE.Group(), b = new geo.Batch(), S = geo.ball(1, 14, 10), L = (pts, n = 8) => geo.lathe(pts, n, 0.35), add = (geom, p, r, s, t = '#e6bd9c') => b.add(geom, idol, p, r, s, t), trim = (geom, p, r, s, t = '#ffd9b0') => b.add(geom, plain, p, r, s, t);
     // Limb from point a to point c, with a radius at each end
     const limb = (B, m, a, c, r0, r1, t) => { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...c).sub(A), h = D.length(); B.add(L([[0, 0], [r0 * 0.8, 0], [r0, h * 0.14], [r1, h * 0.86], [r1 * 0.8, h], [0, h]]), m, new THREE.Matrix4().compose(A, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.normalize()), new THREE.Vector3(1, 1, 1)), 0, 1, t); };
     add(geo.box(7.4, 1.2, 5, 0.12), [0, -1.2, 0.4]); trim(geo.box(8, 0.35, 5.6, 0.1), [0, -0.1, 0.4]); for (let i = 0; i < 7; i++) trim(geo.box(0.7, 0.7, 0.2, 0.06), [-3 + i, -0.95, -2.15]);
@@ -169,7 +186,7 @@ export default function build(k) {
     b.add(L([[1.35, 0], [1.95, -0.32], [1.98, -0.2], [1.4, 0.16]], 14), gold, [0, 4.35, 0.3], 0, [1, 1, 0.8]); b.add(L([[0, 0], [0.42, 0.02], [0.34, 0.12], [0.16, 0.16], [0, 0.26]], 8), gold, [0, 3.6, -1.38], [-Math.PI / 2 + 0.1, 0, 0]);
     for (const q of [-1, 1]) {
       // Crossed legs with knees and feet
-      limb(b, carved, [q * 1.0, 0.75, 0.2], [q * 2.7, 0.8, -1.5], 0.85, 0.72, '#dfb494'); limb(b, carved, [q * 2.75, 0.62, -1.6], [q * 0.65, 0.45, -2.15], 0.66, 0.46, '#e9c2a2'); add(geo.box(0.7, 0.55, 1.1, 0.18), [q * 0.5, 0.2, -2.4], [0, q * 0.9, 0]);
+      limb(b, idol, [q * 1.0, 0.75, 0.2], [q * 2.7, 0.8, -1.5], 0.85, 0.72, '#dfb494'); limb(b, idol, [q * 2.75, 0.62, -1.6], [q * 0.65, 0.45, -2.15], 0.66, 0.46, '#e9c2a2'); add(geo.box(0.7, 0.55, 1.1, 0.18), [q * 0.5, 0.2, -2.4], [0, q * 0.9, 0]);
       b.add(geo.torus(0.6, 0.1, 10), gold, [q * 1.35, 0.52, -1.98], [0, 0, 1.45]);
       // Shoulders
       add(geo.box(1.7, 1.35, 1.6, 0.36), [q * 2.3, 3.35, 0.25], [0, 0, q * -0.18]); b.add(L([[1.05, 0], [1.12, 0.12], [0.85, 0.46], [0.4, 0.66], [0, 0.72]], 8), gold, [q * 2.42, 4.42, 0.25], [0, 0.4, q * -0.25], [0.95, 0.9, 0.95]);
@@ -187,7 +204,7 @@ export default function build(k) {
     b.build(g);
     const arm = (q) => {
       const a = new THREE.Group(), c = new geo.Batch(); a.position.set(q * 2.75, 4.0, 0.2);
-      limb(c, carved, [0, 0.1, 0], [q * 0.45, -1.75, -0.5], 0.66, 0.56, '#dfb494'); limb(c, carved, [q * 0.45, -1.7, -0.5], [q * 0.15, -2.35, -2.0], 0.6, 0.46, '#e9c2a2'); c.add(geo.box(0.95, 0.85, 0.9, 0.24), carved, [q * 0.1, -2.8, -2.4], [0.25, 0, 0], 1, '#e9c2a2');
+      limb(c, idol, [0, 0.1, 0], [q * 0.45, -1.75, -0.5], 0.66, 0.56, '#dfb494'); limb(c, idol, [q * 0.45, -1.7, -0.5], [q * 0.15, -2.35, -2.0], 0.6, 0.46, '#e9c2a2'); c.add(geo.box(0.95, 0.85, 0.9, 0.24), idol, [q * 0.1, -2.8, -2.4], [0.25, 0, 0], 1, '#e9c2a2');
       for (let i = 0; i < 4; i++) c.add(geo.box(0.22, 0.6, 0.3, 0.08), plain, [q * 0.1 - 0.36 + i * 0.24, -2.75, -2.88], [0.1, 0, 0], 1, '#f0cdb0');
       c.add(geo.torus(0.62, 0.12, 10), gold, [q * 0.24, -0.85, -0.25], [0.25, 0, q * 0.2]); c.add(geo.torus(0.52, 0.12, 10), gold, [q * 0.18, -2.22, -1.75], [1.15, 0, 0]);
       if (q > 0) { c.add(L([[0, 0], [0.2, 0], [0.2, 2.9], [0.34, 3.0], [0.34, 3.2], [0.75, 3.5], [0.98, 4.2], [0.88, 5.0], [0.4, 5.5], [0, 5.7]], 8), plain, [q * 0.1, -4.1, -2.55], 0, 1, '#e8b48c'); for (const h of [-1.0, 0.95]) c.add(L([[0.3, 0], [0.62, 0.02], [0.62, 0.2], [0.3, 0.22]], 8), gold, [q * 0.1, h, -2.55], 0, h > 0 ? 1.45 : 0.7); }
@@ -198,7 +215,7 @@ export default function build(k) {
     const gl = [-1, 1].map((q) => { const l = fx.glow('#ff4a1a', 3, 0); l.position.set(q * 0.48, 6.5, -1.5); g.add(l); return l; });
     g.userData.update = (dt, awake, t) => {
       const u = g.userData; u.k = (u.k || 0) + (awake - (u.k || 0)) * Math.min(1, dt * 1.8);
-      eyes.emissiveIntensity = 0.5 + u.k * 9 * (0.85 + 0.15 * Math.sin(t * 9)); gl.forEach((l) => { l.material.uniforms.uC.value.setRGB(3 * u.k, 0.7 * u.k, 0.15 * u.k); });
+      idol.userData.u.uWake.value = u.k; eyes.emissiveIntensity = 0.5 + u.k * 9 * (0.85 + 0.15 * Math.sin(t * 9)); gl.forEach((l) => { l.material.uniforms.uC.value.setRGB(3 * u.k, 0.7 * u.k, 0.15 * u.k); });
       L0.rotation.x = -u.k * 1.5 + Math.sin(t * 1.3) * 0.08 * u.k; L0.rotation.z = -u.k * 0.3; R0.rotation.x = -u.k * 0.35; g.rotation.x = -u.k * 0.09; g.position.y = g.userData.y0 + Math.sin(t * 1.1) * 0.06 * u.k;
     };
     return g;
