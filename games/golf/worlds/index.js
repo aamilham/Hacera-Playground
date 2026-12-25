@@ -16,6 +16,10 @@ export const WORLDS = [
   {
     id: 'laut', name: 'Laut Dalam', look: 'Karang berwarna dan kapal karam di dasar laut', tip: 'Arus mendorong bola searah panah. Gelembung besar mengangkat bola ke tempat tinggi.',
     colors: ['#ff7a6b', '#0a3a5c'], files: { 'karang_c.webp': 102136, 'karang_n.webp': 127728, 'kayu_c.webp': 32290, 'lantai_c.webp': 115010, 'lantai_n.webp': 225368 }, js: 82882
+  },
+  {
+    id: 'kutub', name: 'Kutub Beku', look: 'Gua es dan salju di bawah aurora', tip: 'Es sangat licin, jadi pukul pelan. Es segi enam retak lalu pecah setelah dilewati.',
+    colors: ['#58e6c8', '#1d2a63'], files: { 'papan_c.webp': 32290, 'papan_n.webp': 17598, 'salju_n.webp': 57614, 'tebing_n.webp': 122644 }, js: 67671
   }
 ];
 export const worldById = (id) => WORLDS.find((w) => w.id === id);

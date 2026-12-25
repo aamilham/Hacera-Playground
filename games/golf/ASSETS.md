@@ -28,6 +28,9 @@ Suffix `_c`: color, `_n`: normal (OpenGL), `_r`: roughness.
 | `worlds/laut/lantai_*` | Medieval Blocks 03 | https://polyhaven.com/a/medieval_blocks_03 | 332 KB |
 | `worlds/laut/karang_*` | Coral Fort Wall 02 | https://polyhaven.com/a/coral_fort_wall_02 | 224 KB |
 | `worlds/laut/kayu_*` | Weathered Brown Planks | https://polyhaven.com/a/weathered_brown_planks | 32 KB |
+| `worlds/kutub/salju_*` | Snow 02 | https://polyhaven.com/a/snow_02 | 56 KB |
+| `worlds/kutub/tebing_*` | Cliff Side | https://polyhaven.com/a/cliff_side | 120 KB |
+| `worlds/kutub/papan_*` | Weathered Brown Planks | https://polyhaven.com/a/weathered_brown_planks | 49 KB |
 
 ## Pictures made from the game
 
