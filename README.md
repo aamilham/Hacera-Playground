@@ -18,7 +18,7 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
   - Synth Web Audio buatan sendiri (tanpa file audio): 3 timbre, vibrato LFO, drum, metronom.
 
 - **Golf Rusuh** (`games/golf/`) — dibuat oleh ipan
-  - Golf mini 3D untuk **2–6 pemain**: semua orang membidik diam-diam selama 15 detik. Setelah semua terkunci, kartu dan arah bidikan dibuka satu per satu, hitung mundur 3 detik, lalu semua bola meluncur dan bertabrakan bersamaan.
+  - Golf mini 3D untuk **2–6 pemain**: semua orang membidik diam-diam selama 20 detik. Setelah semua terkunci, kartu dan arah bidikan dibuka satu per satu, hitung mundur 3 detik, lalu semua bola meluncur dan bertabrakan bersamaan.
   - 6 dunia dengan 3 lubang, mekanik, musik, dan kejadian besar masing-masing. Satu permainan memakai 2 dunia (6 lubang), atau 1 dunia untuk main cepat.
   - **Lawan Bot** (tanpa server) dan **Online Room** (server mensimulasikan tiap ronde satu kali, client hanya memutar ulang). Keduanya memakai logika room yang sama di `room.js`.
   - Three.js disimpan di `games/golf/vendor/`. Sumber dan lisensi semua aset ada di `games/golf/ASSETS.md`.

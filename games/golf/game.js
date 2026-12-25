@@ -1,7 +1,7 @@
 // Golf Rusuh client: screens, controls, and the match flow. The room logic runs in a Worker (online or local).
 import { RoomSocketClient, createOnlineRoom } from '/shared/network.js';
 import { getOrCreatePlayerId, getSavedNickname, getWorkerBaseUrl, setSavedNickname } from '/shared/config.js';
-import { CARDS, FIRST_BONUS, KNOCK_BONUS, MAX_ROUNDS, POINTS, R, REVEAL, cardPlan, navPath, revealTimes } from './engine.js';
+import { AIM_TIME, CARDS, FIRST_BONUS, KNOCK_BONUS, MAX_ROUNDS, POINTS, R, REVEAL, cardPlan, navPath, revealTimes } from './engine.js';
 import { WORLDS, worldBytes, worldById } from './worlds/index.js';
 import { downloadWorld } from './render/load.js';
 import { View } from './render/view.js';
@@ -166,7 +166,7 @@ function frame() {
   const ms = left(), s = Math.max(0, Math.ceil(ms / 1000)), timed = room.phase === 'aim';
   $('timer').classList.toggle('on', timed);
   if (timed) {
-    $('timerText').textContent = s; $('timerArc').style.strokeDashoffset = 100 - Math.max(0, Math.min(100, ms / 150)); $('timer').classList.toggle('low', s <= 5);
+    $('timerText').textContent = s; $('timerArc').style.strokeDashoffset = 100 - Math.max(0, Math.min(100, ms / (AIM_TIME * 10))); $('timer').classList.toggle('low', s <= 5);
     if (s !== lastTick && s <= 5 && s > 0) sound.sfx('tick');
     lastTick = s;
     // A shot that is drawn but not locked still counts when the time ends.

@@ -324,6 +324,7 @@ export function startEvent(hole, st) {
   return e;
 }
 
+export const AIM_TIME = 20; // seconds, for the room and the timer ring
 // The reveal shows each card, then all aims with a countdown. Seconds.
 export const REVEAL = { card: 1.5, fast: 1, pan: 0.9, count: 3 };
 export const revealTimes = (cards) => { const card = cards > 3 ? REVEAL.fast : REVEAL.card; return { card, cards: cards * card, total: cards * card + REVEAL.pan + REVEAL.count }; };

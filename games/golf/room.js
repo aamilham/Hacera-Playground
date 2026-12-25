@@ -1,6 +1,6 @@
 // Golf Rusuh room logic. Pure JavaScript, no I/O. Every function gets `now` (ms), so tests can control time.
 // The Cloudflare Worker runs it for online play. solo-worker.js runs it for solo play.
-import { CARDS, MAX_ROUNDS, cardPlan, cleanShot, newHole, playTime, revealTimes, rng, simulate, startEvent } from './engine.js';
+import { AIM_TIME, CARDS, MAX_ROUNDS, cardPlan, cleanShot, newHole, playTime, revealTimes, rng, simulate, startEvent } from './engine.js';
 import { botShop, botShot } from './bots.js';
 import { WORLDS } from './worlds/index.js';
 
@@ -8,7 +8,7 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 export const MAX_CARDS = 3;
 export const HOLE_COINS = 2; // every player gets this after a hole, so the shop is always useful
-export const TIME = { load: 45000, intro: 6500, aim: 15000, grace: 700, settle: 1100, event: 1400, result: 3600, bestMax: 8000, shop: 12000 };
+export const TIME = { load: 45000, intro: 6500, aim: AIM_TIME * 1000, grace: 700, settle: 1100, event: 1400, result: 3600, bestMax: 8000, shop: 12000 };
 
 const BOT_NAMES = ['Bang Jago', 'Mbak Slice', 'Si Pentung', 'Koh Bogey', 'Tante Putt', 'Pak Birdie', 'Mas Bunker'];
 const courses = new Map();

@@ -21,6 +21,7 @@ Room status: `lobby`, `playing`, `over`. Phases while playing: `loading`, `intro
 - The bomb explodes at the start of `roll`, not in the reveal, because it moves balls that already have an aim.
 
 ## Decisions
+- Aim time is 20 s (`AIM_TIME` in `engine.js`). It was 15 s. Placing a card on the map needs more time.
 - Es, Tembok, and Bom can be placed anywhere on the hole. A wall takes an angle from the player and cannot cover the hole (`beside` in `engine.js`).
 - While a player aims, the picture shows the own card: the wall, the ice, the bomb, or the swapped balls. The server state does not change until the roll.
 - A wall breaks only from a hard hit straight at it, or from a bomb. The engine sends a `break` event, so the picture removes it at once.
