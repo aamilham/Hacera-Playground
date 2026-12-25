@@ -53,8 +53,8 @@ const penjaga = {
   floors: [
     rect(-3, -2, 3, 4, 0),
     rect(-5, 4, 5, 17, 0),
-    lane([0, 17, 0], [0, 20.2, 0.8], 3.4),
-    rect(-4, 20.2, 4, 27.4, 0.8),
+    lane([0, 17, 0], [0, 20.4, 0.7], 4),
+    rect(-4, 20.4, 4, 27.4, 0.7),
     // Risky ledge around the hall
     lane([2.9, 1.2, 0], [7.4, 4.4, 0], 1.4, { rail: false }),
     lane([7.4, 3.8, 0], [7.4, 12.2, 0], 1.5, { rail: false }),
@@ -62,10 +62,10 @@ const penjaga = {
   ],
   doors: [[3, 1.3, 0.95]],
   movers: [
-    { kind: 'tembok-penjaga', x: 1.95, z: 7.8, motion: shift(-3.9), walls: [wall([-2.75, 0], [2.75, 0], S)] },
-    { kind: 'tembok-penjaga', x: -1.95, z: 12, motion: shift(3.9), walls: [wall([-2.75, 0], [2.75, 0], S)] },
+    { kind: 'tembok-penjaga', x: 1.95, z: 7.8, motion: shift(-3.9), walls: [wall([-2.4, 0], [2.4, 0], S)] },
+    { kind: 'tembok-penjaga', x: -1.95, z: 12, motion: shift(3.9), walls: [wall([-2.4, 0], [2.4, 0], S)] },
     // The guardian's fist sweeps in front of the ramp after it wakes.
-    { kind: 'tinju', x: -3.4, z: 15, when: 'bangun', motion: { type: 'slide', to: [6.8, 0, 0], period: 5, hold: 0.15 }, posts: [post(0, 0, 0.8, { kind: 'tinju', h: 1.4, e: 0.9 })] }
+    { kind: 'tinju', x: -3.4, z: 15, when: 'bangun', motion: { type: 'slide', to: [6.8, 0, 0], period: 6, hold: 0.2 }, posts: [post(0, 0, 0.8, { kind: 'tinju', h: 1.4, e: 0.9 })] }
   ],
   walls: [wall([6.7, 8.6], [8.1, 8.6], { kind: 'retak', brk: 'batu', h: 1, r: 0.25 })],
   posts: [post(-2.7, 22.6, 0.45, { kind: 'pilar', h: 1.4 }), post(2.7, 22.6, 0.45, { kind: 'pilar', h: 1.4 })],
