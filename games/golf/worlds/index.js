@@ -20,6 +20,10 @@ export const WORLDS = [
   {
     id: 'kutub', name: 'Kutub Beku', look: 'Gua es dan salju di bawah aurora', tip: 'Es sangat licin, jadi pukul pelan. Es segi enam retak lalu pecah setelah dilewati.',
     colors: ['#58e6c8', '#1d2a63'], files: { 'papan_c.webp': 32290, 'papan_n.webp': 17598, 'salju_n.webp': 57614, 'tebing_n.webp': 122644 }, js: 67671
+  },
+  {
+    id: 'jamur', name: 'Hutan Jamur', look: 'Jamur raksasa bercahaya dan kunang-kunang', tip: 'Jamur merah muda memantulkan bola. Daun teratai miring mengikuti berat bola, jadi jangan berhenti di tepinya.',
+    colors: ['#ff4fb8', '#0b3b46'], files: {  }, js: 82724
   }
 ];
 export const worldById = (id) => WORLDS.find((w) => w.id === id);

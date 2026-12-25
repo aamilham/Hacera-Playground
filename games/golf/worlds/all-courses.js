@@ -4,5 +4,6 @@ import gunung from './gunung/course.js';
 import pasar from './pasar/course.js';
 import laut from './laut/course.js';
 import kutub from './kutub/course.js';
+import jamur from './jamur/course.js';
 
-export const COURSES = [kuil, gunung, pasar, laut, kutub];
+export const COURSES = [kuil, gunung, pasar, laut, kutub, jamur];
