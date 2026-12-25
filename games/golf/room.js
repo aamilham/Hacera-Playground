@@ -10,7 +10,7 @@ export const MAX_CARDS = 3;
 export const HOLE_COINS = 2; // every player gets this after a hole, so the shop is always useful
 export const TIME = { load: 45000, intro: 6500, aim: AIM_TIME * 1000, grace: 700, settle: 1100, event: 1400, result: 3600, bestMax: 8000, shop: 12000 };
 
-const BOT_NAMES = ['Bang Jago', 'Mbak Slice', 'Si Pentung', 'Koh Bogey', 'Tante Putt', 'Pak Birdie', 'Mas Bunker'];
+const BOT_NAMES = ['Messi', 'Ronaldo', 'Neymar', 'Mbappe', 'Haaland', 'Zidane', 'Maradona'];
 const courses = new Map();
 export const registerCourse = (c) => courses.set(c.id, c);
 export const hasCourse = (id) => courses.has(id);
