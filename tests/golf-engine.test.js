@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CARDS, CARD_ORDER, cardPlan, DT, MAX_T, POINTS, R, SHOT_SPEED, SPEED_CAP, cleanShot, decodePath, navCost, newHole, rng, simulate, startEvent
+  CARDS, CARD_ORDER, cardPlan, pathAt, DT, MAX_T, POINTS, R, SHOT_SPEED, SPEED_CAP, cleanShot, decodePath, navCost, newHole, rng, simulate, startEvent
 } from '../games/golf/engine.js';
 import { disc, lane, post, rect, ring, wall } from '../games/golf/kit.js';
 
@@ -195,6 +195,18 @@ test('the card list of the reveal matches the simulation', () => {
   assert.deepEqual(res.replay.events.filter((e) => e.k === 'card').map((e) => [e.b, e.id]), plan.map((c) => [c.b, c.id]));
   assert.deepEqual(res.st.extras, plan.filter((c) => c.extra).map((c) => c.extra));
   assert.ok(Math.abs(Math.hypot(plan[2].x - 3, plan[2].z - 3) - 14) < 0.01, 'the range counts from the place after the swap');
+});
+
+test('the drawn movement is as smooth as the simulation, and a hit stays sharp', () => {
+  const h = make({ floors: [rect(-5, -3, 5, 200)], cup: [4, 199], walls: [wall([-5, 14], [5, 14])] }), real = [];
+  const { replay } = run(h, [[0, 0]], [shot(UP + 0.2, 0.9)], { trace: (t, b) => real.push([t, b[0].x, b[0].z]) });
+  const path = decodePath(replay.paths[0]), speed = (list) => list.slice(1).map((q, i) => Math.hypot(q[1] - list[i][1], q[2] - list[i][2]) * 60);
+  const drawn = real.filter((_, i) => i % 2 === 0).map(([t]) => { let i = 0; while (i < path.length - 1 && path[i + 1][0] <= t) i++; const p = pathAt(path, i, t); return [t, p[0], p[2]]; });
+  const jumps = (v) => v.slice(1).map((q, i) => Math.abs(q - v[i])).filter((q) => q < 1), mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+  const truth = jumps(speed(real.filter((_, i) => i % 2 === 0)));
+  assert.ok(mean(jumps(speed(drawn))) < mean(truth) * 2.5, `${mean(jumps(speed(drawn)))} ${mean(truth)}`);
+  drawn.forEach((q, i) => assert.ok(Math.hypot(q[1] - real[i * 2][1], q[2] - real[i * 2][2]) < 0.05, `off at ${q[0]}`));
+  assert.ok(drawn.every((q) => q[2] < 14), 'the ball never passes the wall');
 });
 
 test('launch delay is respected, and a player without a shot stays', () => {

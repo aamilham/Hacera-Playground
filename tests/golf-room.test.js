@@ -122,6 +122,7 @@ test('reveal: all choices show, the time fits the cards, and nobody can change a
   leaveGolf(x.room, 'b', x.now); assert.equal(x.room.phase, 'reveal');
   const out = x.next();
   assert.equal(out.type, 'launch'); assert.equal(x.see('a').shots, null);
+  assert.ok(Math.abs(x.room.ends - x.now - out.replay.dur * 1000 - TIME.settle) < 1, 'no time for slow motion in the roll');
   assert.deepEqual(out.replay.events.filter((e) => e.k === 'card').map((e) => e.id), ['tembok', 'berat']);
 });
 

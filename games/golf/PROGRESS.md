@@ -21,6 +21,8 @@ Room status: `lobby`, `playing`, `over`. Phases while playing: `loading`, `intro
 - The bomb explodes at the start of `roll`, not in the reveal, because it moves balls that already have an aim.
 
 ## Decisions
+- Slow motion near the hole runs only in the best-shot replay. In the shared roll view it looked like lag.
+- The server sends sparse path points. `pathAt` draws a smooth curve between them and keeps hits sharp.
 - In `reveal` and `roll`, every player sees the same high camera (57 degrees, toward the hole) that keeps all balls in view. Balls are drawn up to 1.7 times larger when the camera is far away.
 - One room state machine (`room.js`) serves the Worker and solo play. Solo runs it in a Web Worker.
 - Moving parts follow the hole clock. The clock runs only while balls roll. During aim, the client previews the next 3 s in a loop.

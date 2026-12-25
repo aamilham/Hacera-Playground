@@ -5,7 +5,7 @@ import * as fx from './fx.js';
 import { Post, makeSky } from './post.js';
 import { CourseView, cardBomb, cardWall, floorMat, icePatch, pullLine } from './course.js';
 import { BallView, COLORS } from './balls.js';
-import { DT, R, SLOW_RATE, compile, decodePath, isOn, navPath, pose, previewShot, simulate } from '../engine.js';
+import { DT, R, SLOW_RATE, compile, decodePath, isOn, navPath, pathAt, pose, previewShot, simulate } from '../engine.js';
 
 export const QUALITY = {
   high: { dpr: 2, msaa: 4, shadow: 2048, bloomLevels: 6, rays: true, particles: 1 },
@@ -299,14 +299,11 @@ export class View {
     if (path[i][0] > t) i = 0;
     while (i < path.length - 1 && path[i + 1][0] <= t) i++;
     idx[k] = i;
-    const a = path[i], b = path[i + 1];
-    if (!b) return [a[1], a[2], a[3], false];
-    const f = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 1;
-    return [lerp(a[1], b[1], f), lerp(a[2], b[2], f), lerp(a[3], b[3], f), Math.abs(b[1] - a[1]) + Math.abs(b[3] - a[3]) > 0.002];
+    return pathAt(path, i, t);
   }
 
   stepPlay(dt) {
-    const P = this.play_, r = P.r, slow = !this.reduced && r.slow && P.t >= r.slow[0] && P.t < r.slow[1];
+    const P = this.play_, r = P.r, slow = P.o.cine && !this.reduced && r.slow && P.t >= r.slow[0] && P.t < r.slow[1];
     P.t += dt * (slow ? SLOW_RATE : 1) * (P.o.speed || 1);
     this.slowmo = slow;
     this.clock = r.t0 + Math.min(P.t, r.dur);

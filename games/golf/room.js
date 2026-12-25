@@ -204,7 +204,7 @@ function round(room, now) {
   if (!e) return aim(room, now);
   const res = simulate(holeOf(room), room.st, room.st.balls.map(() => null), { minT: e.dur });
   room.st = res.st; apply(room, res);
-  phase(room, 'event', now + playTime(res.replay) * 1000 + TIME.event);
+  phase(room, 'event', now + res.replay.dur * 1000 + TIME.event);
   return { type: 'event', replay: res.replay };
 }
 
@@ -247,7 +247,7 @@ function launch(room, now) {
     if (!room.best || v > room.best.v) room.best = { round: st.round, i, v: Math.round(v * 10) / 10, ms: Math.round(playTime(res.replay) * 1000) };
   });
   for (const p of room.players) p.shot = null;
-  phase(room, 'roll', now + playTime(res.replay) * 1000 + TIME.settle);
+  phase(room, 'roll', now + res.replay.dur * 1000 + TIME.settle);
   return { type: 'launch', replay: res.replay };
 }
 

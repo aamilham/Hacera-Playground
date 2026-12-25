@@ -926,7 +926,7 @@ function safeSpot(C, st, h) {
 
 // ---------- Replay reading (client) ----------
 
-// Playback takes longer than the simulation because of slow motion near the hole.
+// The best-shot replay takes longer than the simulation, because it has slow motion near the hole. The roll has none.
 export const SLOW_RATE = 0.35;
 export const playTime = (r) => r.dur + (r.slow ? (r.slow[1] - r.slow[0]) * (1 / SLOW_RATE - 1) : 0);
 
@@ -938,6 +938,33 @@ export function decodePath(p) {
     out.push([q[0] * TICK, q[1] / 100, q[2] / 100, q[3] / 100]);
   }
   return out;
+}
+
+// Velocity at both ends of each part of a decoded path. Rolling changes the speed smoothly. A hit is a corner.
+function slopes(path) {
+  const n = path.length - 1, dt = path.slice(1).map((b, i) => b[0] - path[i][0]), size = (v) => Math.hypot(...v);
+  // The floor plane and the height are separate: a bounce on the floor does not change the speed over the ground.
+  return [[1, 3], [2]].map((axes) => {
+    const v = dt.map((d, i) => axes.map((k) => (d > 0 ? (path[i + 1][k] - path[i][k]) / d : 0)));
+    const at = path.map((_, j) => {
+      if (j === 0 || j === n || !(dt[j - 1] > 0) || !(dt[j] > 0)) return null;
+      const a = v[j - 1], b = v[j], mean = (dt[j - 1] + dt[j]) / 2;
+      if (size(a.map((q, k) => q - b[k])) > (axes.length === 2 ? 12 * mean + 0.3 : 30 * mean + 0.5)) return null;
+      if (size(a) < 0.05 || size(b) < 0.05) return a.map(() => 0); // the ball stops or starts to roll here
+      return a.map((q, k) => (q * dt[j] + b[k] * dt[j - 1]) / (dt[j - 1] + dt[j]));
+    });
+    const other = (q, m) => { const e = q.map((x, k) => 2 * x - m[k]); return e.reduce((s, x, k) => s + x * q[k], 0) < 0 ? q.map(() => 0) : e; };
+    return v.map((q, i) => [at[i] || (at[i + 1] ? other(q, at[i + 1]) : q), at[i + 1] || (at[i] ? other(q, at[i]) : q)]);
+  });
+}
+
+/** Position on part i of a decoded path at time t: [x, y, z, moving]. */
+export function pathAt(path, i, t) {
+  const a = path[i], b = path[i + 1];
+  if (!b) return [a[1], a[2], a[3], false];
+  const d = b[0] - a[0], f = d > 0 ? Math.min(1, (t - a[0]) / d) : 1, [flat, high] = (path.slopes ||= slopes(path));
+  const g = (k, m0, m1) => { const f2 = f * f, f3 = f2 * f; return (2 * f3 - 3 * f2 + 1) * a[k] + (3 * f2 - 2 * f3) * b[k] + ((f3 - 2 * f2 + f) * m0 + (f3 - f2) * m1) * d; };
+  return [g(1, flat[i][0][0], flat[i][1][0]), g(2, high[i][0][0], high[i][1][0]), g(3, flat[i][0][1], flat[i][1][1]), Math.abs(b[1] - a[1]) + Math.abs(b[3] - a[3]) > 0.002];
 }
 
 // ---------- Navigation field: distance to the hole from every floor point ----------
