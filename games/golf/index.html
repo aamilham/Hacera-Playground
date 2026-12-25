@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#1b1026" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23ff9a56'/%3E%3Cpath d='M13 25V7l10 4-10 4' fill='%23fff' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E" />
+  <title>Golf Rusuh — Hacera Playground</title>
+  <meta name="description" content="Golf mini 3D yang rusuh. Semua bola meluncur bersamaan. Main solo lawan bot atau online bareng teman." />
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <link rel="stylesheet" href="/games/golf/style.css" />
+</head>
+<body>
+  <canvas id="view" aria-label="Arena golf"></canvas>
+  <div id="labels" aria-hidden="true"><div id="cup"></div></div>
+
+  <div id="hud" hidden>
+    <div class="top">
+      <button id="menuBtn" class="round-btn" type="button" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+      <div class="title"><strong id="holeName"></strong><span id="roundInfo"></span></div>
+      <div id="timer" class="timer"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" /><circle id="timerArc" cx="22" cy="22" r="19" pathLength="100" /></svg><b id="timerText"></b></div>
+    </div>
+    <ol id="rank"></ol>
+    <div id="banner" role="status"></div>
+    <div id="count" aria-live="assertive"></div>
+    <ul id="aims" hidden></ul>
+    <div id="hint" class="hint" role="status"></div>
+    <div id="dock">
+      <div id="delayRow"><label for="delay">Jeda</label><input id="delay" type="range" min="0" max="3" step="0.1" value="0" /><output id="delayOut">0,0 d</output></div>
+      <div id="rivals" role="group" aria-label="Pilih lawan" hidden></div>
+      <div id="turnRow" hidden><label for="turn">Putar</label><input id="turn" type="range" min="-90" max="90" step="5" value="0" /></div>
+      <div class="dock-row"><div id="hand"></div><button id="cancelBtn" class="round-btn" type="button" aria-label="Batalkan bidikan"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button><button id="fireBtn" type="button">Kunci Tembakan</button></div>
+    </div>
+    <button id="skipBtn" type="button" hidden>Lewati</button>
+    <button id="mapBtn" class="round-btn" type="button" aria-label="Lihat seluruh lubang" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
+  </div>
+
+  <section id="home" class="screen">
+    <a class="back" href="/">← Hacera Playground</a>
+    <div class="hero">
+      <h1><span>Golf</span><span>Rusuh</span></h1>
+      <p>Bidik diam-diam. Luncurkan bersamaan. Jatuhkan temanmu.</p>
+    </div>
+    <div class="panel">
+      <label class="field"><span>Nama kamu</span><input id="nameInput" type="text" maxlength="14" autocomplete="nickname" placeholder="Nama panggilan" /></label>
+      <button id="soloBtn" class="big" type="button">Main Lawan Bot</button>
+      <button id="createBtn" class="big alt" type="button">Buat Room Online</button>
+      <form id="joinForm" class="join"><input id="codeInput" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="KODE ROOM" aria-label="Kode room" /><button type="submit">Gabung</button></form>
+      <p id="homeError" class="error" role="alert" hidden></p>
+    </div>
+    <p class="credit">Dibuat oleh ipan · <button id="homeHelp" type="button">Cara main</button> · <button id="homeSettings" type="button">Pengaturan</button></p>
+  </section>
+
+  <section id="lobby" class="screen" hidden>
+    <header><button id="lobbyBack" class="round-btn" type="button" aria-label="Keluar"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></button><h2 id="lobbyTitle">Lawan Bot</h2><button id="shareBtn" type="button" hidden></button></header>
+    <div id="seats"></div>
+    <div class="seat-actions"><button id="addBot" type="button">+ Bot</button><button id="removeBot" type="button">− Bot</button><div id="colors" role="group" aria-label="Warna bola"></div></div>
+    <div class="mode" role="group" aria-label="Panjang permainan"><button id="modeFull" type="button">2 dunia<small>6 lubang · 10–15 menit</small></button><button id="modeQuick" type="button">Cepat<small>3 lubang · 5–8 menit</small></button></div>
+    <h3 id="worldsHead">Pilih dunia</h3>
+    <div id="worlds"></div>
+    <footer><button id="startBtn" class="big" type="button">Mulai</button><p id="lobbyNote"></p></footer>
+  </section>
+
+  <section id="load" class="screen" hidden>
+    <div id="loadArt"></div>
+    <div class="load-info">
+      <span id="loadStep"></span>
+      <h2 id="loadName"></h2>
+      <p id="loadLook"></p>
+      <div class="bar"><i id="loadBar"></i></div>
+      <p id="loadText" role="status"></p>
+      <p id="loadTip" class="tip"></p>
+      <ul id="loadPlayers"></ul>
+      <button id="retryBtn" class="big" type="button" hidden>Coba Lagi</button>
+      <button id="loadLeave" class="link" type="button">Keluar</button>
+    </div>
+  </section>
+
+  <section id="result" class="sheet" hidden><div class="best" id="bestTag"></div><header><h2 id="resultTitle"></h2><button id="resultSkip" class="link" type="button">Lewati</button></header><ol id="resultList"></ol></section>
+  <section id="shop" class="sheet" hidden><header><h2>Toko Kartu</h2><b id="shopCoins"></b></header><div id="offers"></div><p id="shopNote"></p><button id="shopDone" class="big" type="button">Siap</button></section>
+  <section id="over" class="screen" hidden><h2>Hasil Akhir</h2><div id="podium"></div><div class="table"><table id="card"></table></div><footer><button id="againBtn" class="big" type="button">Main Lagi</button><button id="overLeave" class="link" type="button">Keluar</button></footer></section>
+
+  <section id="tutorial" class="screen" hidden><div id="tutStage"></div><h2 id="tutTitle"></h2><p id="tutText"></p><div id="tutDots"></div><div class="tut-actions"><button id="tutSkip" class="link" type="button">Lewati</button><button id="tutNext" class="big" type="button">Lanjut</button></div></section>
+
+  <dialog id="settings"><h2>Pengaturan</h2>
+    <button id="soundBtn" class="row" type="button"></button>
+    <div class="row"><span>Kualitas gambar</span><select id="quality" aria-label="Kualitas gambar"><option value="auto">Otomatis</option><option value="high">Tinggi</option><option value="medium">Sedang</option><option value="low">Rendah</option></select></div>
+    <button id="helpBtn" class="row" type="button">Cara main</button>
+    <button id="leaveBtn" class="row danger" type="button">Keluar dari permainan</button>
+    <button id="closeSettings" class="big" type="button">Tutup</button>
+  </dialog>
+  <div id="toast" role="alert" hidden></div>
+
+  <script type="module" src="/games/golf/game.js"></script>
+</body>
+</html>
