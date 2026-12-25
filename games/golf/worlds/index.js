@@ -8,6 +8,10 @@ export const WORLDS = [
   {
     id: 'gunung', name: 'Gunung Api', look: 'Kolom basal di atas danau lava', tip: 'Meriam melontarkan bola jauh ke depan. Titian retak runtuh setelah dilewati dua kali.',
     colors: ['#ff5a1c', '#1a1020'], files: { 'tebing_c.webp': 19828, 'tebing_n.webp': 107940, 'ubin_c.webp': 61270, 'ubin_n.webp': 111510 }, js: 30959
+  },
+  {
+    id: 'pasar', name: 'Pasar Malam', look: 'Lampu neon dan lentera di bawah hujan', tip: 'Masuk ke kabin bawah bianglala untuk naik ke panggung. Gerobak yang lewat mendorong bola.',
+    colors: ['#ff3ea5', '#141a3c'], files: { 'kayu_c.webp': 13730, 'kayu_n.webp': 15278, 'ubin_c.webp': 113898, 'ubin_n.webp': 44154 }, js: 80034
   }
 ];
 export const worldById = (id) => WORLDS.find((w) => w.id === id);

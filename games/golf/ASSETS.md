@@ -23,6 +23,8 @@ Suffix `_c`: color, `_n`: normal (OpenGL), `_r`: roughness.
 | `worlds/kuil/batu_*` | Rock Face 03 | https://polyhaven.com/a/rock_face_03 | 229 KB |
 | `worlds/gunung/ubin_*` | Volcanic Rock Tiles | https://polyhaven.com/a/volcanic_rock_tiles | 169 KB |
 | `worlds/gunung/tebing_*` | Dark Rock | https://polyhaven.com/a/dark_rock | 125 KB |
+| `worlds/pasar/ubin_*` | Hexagonal Concrete Paving | https://polyhaven.com/a/hexagonal_concrete_paving | 154 KB |
+| `worlds/pasar/kayu_*` | Old Planks 02 | https://polyhaven.com/a/old_planks_02 | 28 KB |
 
 ## Pictures made from the game
 
