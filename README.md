@@ -17,6 +17,20 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
   - **Mode Solo** (tanpa server) dan **Online Room** (hingga 8 pemain, server-authoritative: kunci jawaban baru dikirim saat reveal).
   - Synth Web Audio buatan sendiri (tanpa file audio): 3 timbre, vibrato LFO, drum, metronom.
 
+- **Golf Rusuh** (`games/golf/`) — dibuat oleh ipan
+  - Golf mini 3D untuk **2–6 pemain**: semua orang membidik diam-diam selama 15 detik, lalu semua bola meluncur dan bertabrakan bersamaan.
+  - 10 dunia dengan 3 lubang, mekanik, musik, dan kejadian besar masing-masing. Satu permainan memakai 2 dunia (6 lubang), atau 1 dunia untuk main cepat.
+  - **Lawan Bot** (tanpa server) dan **Online Room** (server mensimulasikan tiap ronde satu kali, client hanya memutar ulang). Keduanya memakai logika room yang sama di `room.js`.
+  - Three.js disimpan di `games/golf/vendor/`. Sumber dan lisensi semua aset ada di `games/golf/ASSETS.md`.
+  - Tes online lokal: jalankan `wrangler dev`, lalu buka `http://localhost:3000/games/golf/?server=http://127.0.0.1:8787`. Alamat itu tersimpan di localStorage browser.
+  - **Menambah dunia baru:**
+    1. Buat folder `games/golf/worlds/<id>/`. Tulis `course.js`: data murni untuk 3 lubang (lantai, dinding, mekanik, koin, kejadian). Semua elemen dijelaskan di awal `games/golf/kit.js`.
+    2. Tulis `visual.js`: langit, cahaya, bahan, pemandangan, dan musik. Contoh terbaik: `worlds/gunung/`.
+    3. Tambahkan `art.webp` (720×1280, layar muat) dan `games/golf/thumbs/<id>.webp` (300×400, pemilih dunia) dari screenshot game.
+    4. Daftarkan dunia di `worlds/index.js` (nama, tip, warna, ukuran file) dan `worlds/all-courses.js` (data untuk Worker dan tes).
+    5. Jalankan `npm test`. Tes memeriksa ukuran file, rute ke lubang, jebakan, dan apakah bot bisa menyelesaikan tiap lubang.
+    6. Deploy ulang Worker, karena server juga memakai data lubang.
+
 ## Struktur Proyek
 
 ```text
