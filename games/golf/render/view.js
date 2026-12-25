@@ -3,7 +3,7 @@ import { THREE, G, fxMat, mat, mulberry, noiseTexture } from './gl.js';
 import * as geo from './geo.js';
 import * as fx from './fx.js';
 import { Post, makeSky } from './post.js';
-import { CourseView, floorMat } from './course.js';
+import { CourseView, cardBomb, cardWall, floorMat, icePatch, pullLine } from './course.js';
 import { BallView, COLORS } from './balls.js';
 import { DT, R, SLOW_RATE, compile, decodePath, isOn, navPath, pose, previewShot, simulate } from '../engine.js';
 
@@ -17,6 +17,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (u) => u * u * (3 - 2 * u);
+const HIGH = 1; // pitch of the shared camera, 57 degrees
 // Three.js keeps the last map of its shared shadow material. A material for each world ends with the world.
 const ownDepth = (o, m) => { if (o.castShadow) o.customDepthMaterial ||= m; };
 
@@ -155,6 +156,8 @@ export class View {
     // One ball of each color stays, so the browser keeps the compiled ball shaders.
     this.samples ||= COLORS.map((_, i) => new BallView(this.live, i, true));
     this.samples.forEach((b) => b.visible(true));
+    // The same for the things that cards create.
+    this.cardKit ||= [cardBomb(), cardWall(), icePatch(1), pullLine({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 })].map((m) => { m.visible = false; this.live.add(m); return m; });
     for (let i = 0; i < W.holes.length; i++) {
       this.enterHole(i);
       this.renderer.setRenderTarget(this.post.main); // shaders depend on the output format
@@ -270,6 +273,8 @@ export class View {
     if (!b) return;
     if (b.node.visible !== on) b.visible(on);
     b.on = on; b.x = x; b.y = y; b.z = z;
+    const o = on && this.off?.[i]; // movement in the reveal
+    if (o) { x = b.x += o[0]; y = b.y += o[1]; z = b.z += o[2]; }
     if (on) b.set(x, y, z, this.floorAt(x, z, y), dt, this.camera, moving);
   }
 
@@ -278,22 +283,22 @@ export class View {
   /** Play a replay. o: { onDone, focus: ball index, cine: true for the best-shot camera, speed } */
   play(replay, o = {}) {
     const paths = replay.paths.map((p) => (p ? decodePath(p) : null));
-    this.play_ = { r: replay, paths, t: 0, next: 0, o, idx: paths.map(() => 0), focus: o.focus ?? this.me, seen: {} };
+    if (this.rev) this.endReveal();
+    this.play_ = { r: replay, paths, t: 0, next: 0, o, idx: paths.map(() => 0), ahead: paths.map(() => 0), focus: o.focus ?? this.me, seen: {} };
     this.aim = null; this.showAim(null);
     this.balls.forEach((b, i) => { b.heavy = false; b.ghost(false); const p = paths[i]; b.gone = false; if (p) this.putBall(i, p[0][1], p[0][2], p[0][3], true, 0, false); });
-    this.mode = o.cine ? 'cine' : 'follow'; this.modeT = 0;
+    this.mode = o.cine ? 'cine' : 'over'; this.modeT = 0;
     if (o.cam) this.setMode('show', o.cam);
   }
 
   // End a replay at once. The next state from the room is the truth.
-  cut() { this.play_ = null; this.slowmo = false; this.balls.forEach((b) => { b.gone = false; b.moving = false; b.ghost(false); b.heavy = false; }); }
+  cut() { this.endReveal(); this.dropProps(); this.play_ = null; this.slowmo = false; this.balls.forEach((b) => { b.gone = false; b.moving = false; b.ghost(false); b.heavy = false; }); }
 
-  at(path, k, t) {
-    const P = this.play_;
-    let i = P.idx[k];
+  at(path, k, t, idx = this.play_.idx) {
+    let i = idx[k];
     if (path[i][0] > t) i = 0;
     while (i < path.length - 1 && path[i + 1][0] <= t) i++;
-    P.idx[k] = i;
+    idx[k] = i;
     const a = path[i], b = path[i + 1];
     if (!b) return [a[1], a[2], a[3], false];
     const f = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 1;
@@ -326,6 +331,8 @@ export class View {
   fire(e, r) {
     const T = this.time, b = this.balls[e.b], p = b ? [b.x, b.y, b.z] : [e.x || 0, 0.3, e.z || 0], c = COLORS[b?.i ?? 5], st = this.st, C = this.hole.C;
     const ground = (x, z) => [x, C.top(x, z), z];
+    if (e.k === 'card' && this.play_?.o.revealed) { if (e.id === 'hantu') b.ghost(true); if (e.id === 'berat') b.heavy = true; return; } // everybody saw this card in the reveal
+    if (e.k === 'boom') this.dropProps();
     if (e.k === 'shot') { this.rings.add([p[0], p[1] - R, p[2]], { color: c, r: 0.6 + e.p * 0.9, life: 0.45 }); this.bursts.add(p, T, { n: 8 + e.p * 16, color: c, speed: 1.5 + e.p * 2, up: 1.4, size: 0.09 }); b.squash(0.5 + e.p * 0.5); if (b.i === this.balls[this.me]?.i) this.cam.shake = Math.max(this.cam.shake, e.p * 0.12); }
     if (e.k === 'wall' || e.k === 'bounce') { b.squash(Math.min(1, e.v / 9)); this.bursts.add(p, T, { n: Math.min(18, 3 + e.v), color: e.k === 'bounce' ? c : '#ffe9c0', speed: 1 + e.v * 0.16, up: 1, size: 0.07, life: 0.45 }); if (e.k === 'bounce') this.rings.add(p, { color: c, r: 0.9, life: 0.4 }); }
     if (e.k === 'land') { b.squash(Math.min(1, e.v / 7)); this.rings.add([p[0], p[1] - R, p[2]], { color: '#ffffff', bright: 0.7, r: 0.5 + e.v * 0.06, life: 0.4 }); }
@@ -364,6 +371,13 @@ export class View {
       frag: 'float r = length(vUv - 0.5) * 2.0, a = atan(vUv.y - 0.5, vUv.x - 0.5); alpha = smoothstep(0.05, 0.0, abs(r - 0.92)) * step(0.0, sin(a * 8.0 + uT * 3.0)) + smoothstep(1.0, 0.0, r) * 0.28 + smoothstep(0.03, 0.0, min(abs(vUv.x - 0.5), abs(vUv.y - 0.5))) * step(r, 0.2); col = uC * 1.5;' }));
     this.spot.renderOrder = 964; this.spot.visible = false;
     this.live.add(this.dots, this.arrow, this.spot);
+    // One arrow for each color, with a dark edge. The reveal shows them.
+    const edge = fxMat({ fog: false, depthTest: false, frag: 'col = vec3(0.03, 0.01, 0.05); alpha = 0.72;' });
+    this.aims = COLORS.map((c) => {
+      const g = new THREE.Group(), top = new THREE.Mesh(ag, fxMat({ fog: false, depthTest: false, uniforms: { uC: { value: new THREE.Color(c) } }, pars: 'uniform vec3 uC;', frag: 'col = uC * (1.15 + 0.35 * sin(vUv.y * 11.0 - uT * 8.0)); alpha = 0.96;' })), low = new THREE.Mesh(ag, edge);
+      low.scale.set(1.45, 1, 1.07); low.position.z = -0.045; low.renderOrder = 967; top.renderOrder = 968; g.add(low, top); g.visible = false; this.live.add(g);
+      return g;
+    });
   }
 
   // aim: { a, p, d, card } or null
@@ -431,6 +445,8 @@ export class View {
   zoom(k) { this.user.zoom = clamp(this.user.zoom * k, 0.6, 2.4); }
 
   stepCamera(dt) {
+    // Balls that are far from the shared camera are drawn larger, so they stay easy to see.
+    const big = this.mode === 'over' ? clamp(this.cam.dist / 17, 1, 1.7) : 1; for (const q of this.balls) q.show += (big - q.show) * Math.min(1, dt * 4);
     const w = this.want, c = this.cam, C = this.hole.C, tall = this.w < this.h;
     this.modeT += dt;
     let stiff = 5;
@@ -439,17 +455,13 @@ export class View {
       const u = this.user, x = this.idle?.moves ? b.x : this.st.balls[this.me].x, z = this.idle?.moves ? b.z : this.st.balls[this.me].z, ahead = 2.9 * u.zoom * Math.cos(u.pitch);
       Object.assign(w, { x: x + Math.cos(u.yaw) * ahead, y: this.st.balls[this.me].y + 0.3, z: z + Math.sin(u.yaw) * ahead, yaw: u.yaw, pitch: u.pitch, dist: (tall ? 10.4 : 8) * u.zoom });
       stiff = this.modeT < 0.9 ? 3.5 : 12;
-    } else if (this.mode === 'follow') {
-      let f = this.balls[this.play_?.focus ?? this.me] || b;
-      if (!f || f.gone || (!f.moving && this.modeT > 1.2)) f = this.balls.find((q) => q.moving && !q.gone) || (f?.gone ? null : f);
-      if (f) {
-        const vx = f.x - (f.lx ?? f.x), vz = f.z - (f.lz ?? f.z), v = Math.hypot(vx, vz) / Math.max(dt, 1e-3);
-        f.lx = f.x; f.lz = f.z;
-        const near = Math.hypot(f.x - C.cup.x, f.z - C.cup.z);
-        if (v > 1.2) { const to = Math.atan2(vz, vx); w.yaw += clamp(wrap(to - w.yaw), -1, 1) * Math.min(1, dt * 0.9); }
-        Object.assign(w, { x: f.x + Math.cos(w.yaw) * 1.6, y: Math.max(f.y, C.yMin) + 0.2, z: f.z + Math.sin(w.yaw) * 1.6, pitch: this.slowmo ? 0.3 : 0.44, dist: this.slowmo ? 3.8 : clamp(7 + v * 0.16, 7, 9.5) - (near < 3 ? 1.6 : 0) });
-      }
-      stiff = this.slowmo ? 5 : 4.2;
+    } else if (this.mode === 'over') {
+      // The same picture for every player: high, toward the hole, with all balls in view
+      const F = this.rev?.focus || { pts: this.inPlay(), pitch: HIGH };
+      if (F.pts.length) Object.assign(w, this.fit(F), { yaw: Math.PI / 2, pitch: F.pitch });
+      G.uBalls.value.forEach((u, i) => { const p = F.pts[i]; u.w = p ? 1 : 0; if (p) { u.x = p.x; u.y = p.y; u.z = p.z; } });
+      this.low = F.pts.reduce((m, p) => Math.min(m, p.y), F.pts[0]?.y ?? this.low ?? 0);
+      stiff = F.stiff || 2.8;
     } else if (this.mode === 'cine') {
       // Low chase camera for the best shot
       const f = this.balls[this.play_?.focus ?? 0], q = [C.cup.x, C.cup.y, C.cup.z];
@@ -474,11 +486,104 @@ export class View {
     this.camera.position.set(c.x - Math.cos(c.yaw) * cp + sx, c.y + Math.sin(c.pitch) * c.dist + sy, c.z - Math.sin(c.yaw) * cp);
     this.camera.lookAt(c.x + sx * 0.5, c.y + sy * 0.5, c.z);
     Object.assign(G.uEye.value, { x: c.x, y: c.y, z: c.z, w: this.mode === 'show' || this.mode === 'fly' ? 0 : 1 });
-    if ((this.mode === 'aim' || this.mode === 'follow') && b?.on) Object.assign(G.uEye.value, { x: b.x, y: b.y, z: b.z });
+    if (this.mode === 'aim' && b?.on) Object.assign(G.uEye.value, { x: b.x, y: b.y, z: b.z });
+    if (this.mode === 'over') Object.assign(G.uEye.value, { y: this.low, w: 2 });
+    // The blur at the top and bottom would hide balls in the high view.
+    const g1 = this.post.final.uniforms.g1.value, tilt = (this.post.look.tilt ?? 0.7) * (this.mode === 'over' ? 0.15 : 1); g1.x += (tilt - g1.x) * Math.min(1, dt * 3);
     // Move the picture up while a panel covers the bottom of the screen
     this.lift += ((this.liftTo || 0) - this.lift) * Math.min(1, dt * 4);
     if (this.lift > 0.002) this.camera.setViewOffset(this.w, this.h, 0, this.h * this.lift, this.w, this.h); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
   }
+
+  // Balls in play, and where they are 0.6 s later, so the camera moves early. A ball that falls off the course does not count.
+  inPlay() {
+    const P = this.play_, low = this.hole.C.yMin - 0.5, on = this.balls.filter((b) => b.on && !b.gone && b.y > low), pts = on.map((b) => ({ x: b.x, y: b.y, z: b.z }));
+    if (P) for (const b of on) { const i = this.balls.indexOf(b), p = P.paths[i]; if (p) { const q = this.at(p, i, P.t + 0.6, P.ahead); if (q[1] > low) pts.push({ x: q[0], y: q[1], z: q[2] }); } }
+    return pts;
+  }
+
+  // Camera target and distance that show all points, for a camera that looks toward +z. Limits are parts of half a screen.
+  fit({ pts, pitch, side = 0.78, top = 0.62, bottom = -0.8, min = 12 }) {
+    const th = Math.tan((this.camera.fov * Math.PI) / 360), tw = th * this.camera.aspect, s = Math.sin(pitch), c = Math.cos(pitch), mid = (a, f) => (Math.min(...a.map(f)) + Math.max(...a.map(f))) / 2;
+    const o = { x: mid(pts, (p) => p.x), y: Math.min(...pts.map((p) => p.y)), z: mid(pts, (p) => p.z), dist: min };
+    for (let k = 0; k < 5; k++) {
+      const v = pts.map((p) => { const y = p.y - o.y, z = p.z - o.z; return { x: o.x - p.x, y: y * c + z * s, f: z * c - y * s }; }), far = (q) => Math.max(1, o.dist + q.f);
+      o.dist = clamp(Math.max(...v.map((q) => Math.max(Math.abs(q.x) / (tw * side), q.y / (th * (q.y > 0 ? top : bottom))) - q.f)), min, 50);
+      o.x -= mid(v, (q) => q.x / far(q)) * o.dist;
+      o.z += ((mid(v, (q) => q.y / far(q)) - (th * (top + bottom)) / 2) * o.dist) / s;
+    }
+    return o;
+  }
+
+  // ---------- Reveal: cards one after the other, then all aims ----------
+
+  /** o: { plan: cardPlan(), shots, card: seconds for each card, time: function that returns the seconds since the start, onCard, onEffect, onAims } */
+  reveal(o) {
+    this.showAim(null); this.hold = 0; this.off = {};
+    this.rev = { ...o, seen: 0, done: 0, focus: null }; this.setMode('over');
+  }
+
+  stepReveal() {
+    const V = this.rev, t = V.time(), n = V.plan.length, k = Math.min(n, Math.floor(t / V.card)), c = V.plan[k];
+    while (V.done < k) this.cardOn(V.plan[V.done++], V.seen < V.done); // the card is over, or a late client missed it
+    if (this.rev !== V) return;
+    this.props?.forEach((p) => p.userData.update?.(this.time));
+    this.off = {};
+    if (c) {
+      if (V.seen <= k) { V.seen = k + 1; this.hidePulls(); V.focus = { ...this.cardView(c), stiff: 5 }; V.onCard?.(c); }
+      const u = (t - k * V.card) / V.card, at = 0.4; // the camera arrives first
+      if (c.id === 'tukar') { const e = ease(clamp((u - at + 0.1) / 0.4, 0, 1)), a = this.st.balls[c.b], b = this.st.balls[c.to]; if (V.done === k) for (const [i, p, q, h] of [[c.b, a, b, 2.1], [c.to, b, a, 1.2]]) this.off[i] = [(q.x - p.x) * e, (q.y - p.y) * e + Math.sin(e * Math.PI) * h, (q.z - p.z) * e]; if (u >= 0.72 && V.done === k) { this.off = {}; this.cardOn(c); V.done++; } } else if (u >= at && V.done === k) { this.cardOn(c); V.done++; }
+      if (c.id === 'lompat' && u > at) this.off[c.b] = [0, Math.abs(Math.sin((u - at) * Math.PI * 4)) * 0.6 * (1.15 - u), 0];
+      if (c.id === 'berat' && u < at + 0.12) this.off[c.b] = [0, u < at ? 1.5 * ease(clamp(u / at, 0, 1)) : 1.5 * (1 - (u - at) / 0.12) ** 2, 0];
+      if (c.id === 'berat' && u >= at + 0.12 && !c.thud) { c.thud = true; const b = this.balls[c.b]; b.squash(1); this.rings.add([b.x, b.y - R, b.z], { color: '#ffffff', r: 2.2, life: 0.6, fill: 0.8 }); this.cam.shake = 0.35; V.onEffect?.(c); }
+      for (const p of this.props || []) { if (p.userData.pull) p.material.uniforms.uK.value = clamp((u - at) / 0.35, 0, 1); if (p.userData.drop) p.position.y = p.userData.y + (1 - ease(clamp((u - at) / 0.2, 0, 1))) * 4; }
+      return;
+    }
+    // All aims at the same time, in the high view
+    const list = V.shots.map((s, i) => (s && this.balls[i]?.on ? { s, i } : null)).filter(Boolean), L = (s) => 1 + s.p * 2.6;
+    if (!V.aims) { V.aims = true; V.t0 = t; this.hidePulls(); V.onAims?.(); }
+    const at = (i, d, a = 0) => { const b = this.balls[i]; return { x: b.x + Math.cos(a) * d, y: b.y, z: b.z + Math.sin(a) * d }; };
+    V.focus = { pts: [...this.inPlay(), ...list.map(({ s, i }) => at(i, L(s) * 1.45 + 0.5, s.a))], pitch: HIGH, bottom: -0.5, top: 0.5, side: 0.8, stiff: 3.4 };
+    const g = ease(clamp((t - V.t0 - 0.35) / 0.5, 0, 1));
+    this.aims.forEach((m) => { m.visible = false; });
+    for (const { s, i } of list) { const m = this.aims[this.balls[i].i], p = at(i, 0.62, s.a); m.visible = g > 0.01; m.position.set(p.x, p.y - R + 0.1, p.z); m.rotation.y = Math.PI / 2 - s.a; m.scale.set(1.25, 1, L(s) * g); }
+  }
+  hidePulls() { this.props?.forEach((p) => { if (p.userData.pull) p.visible = false; }); }
+
+  // Points that the camera shows for one card
+  cardView(c) {
+    const b = this.st.balls[c.b], C = this.hole.C, p = (q) => ({ x: q.x, y: q.y ?? C.top(q.x, q.z) + R, z: q.z });
+    if (c.x !== undefined) return { pts: [p({ x: c.x, z: c.z })], pitch: 0.72, min: 9 };
+    if (c.id === 'tukar') return { pts: [p(b), p(this.st.balls[c.to])], pitch: 0.8, min: 9, side: 0.6 };
+    if (c.id === 'magnet') return { pts: [p(b), { x: C.cup.x, y: C.cup.y, z: C.cup.z }], pitch: 0.85, min: 9, side: 0.7 };
+    return { pts: [p(b)], pitch: 0.55, min: 5.6 };
+  }
+
+  // A card takes effect on the picture. quiet: without effects.
+  cardOn(c, quiet = false) {
+    const V = this.rev, st = this.st, b = this.balls[c.b], T = this.time, col = COLORS[b?.i ?? 5], y = c.x === undefined ? 0 : this.hole.C.top(c.x, c.z);
+    if (c.id === 'tukar') { const at = (q, p) => ({ ...q, x: p.x, y: p.y, z: p.z }), A = st.balls[c.b], B = st.balls[c.to]; this.st = { ...st, balls: st.balls.map((q, i) => (i === c.b ? at(q, B) : i === c.to ? at(q, A) : q)) }; this.idle = null; }
+    if (c.extra) this.st = { ...st, extras: [...st.extras, c.extra] };
+    if (c.id === 'hantu') b.ghost(true);
+    if (c.id === 'berat') b.heavy = true;
+    if (c.id === 'bom') { const m = cardBomb(), r = this.spot.clone(); m.position.set(c.x, y, c.z); Object.assign(m.userData, { drop: !quiet, y }); r.material = this.spot.material.clone(); r.material.uniforms.uC.value.set('#ff6a3d'); r.position.set(c.x, y + 0.07, c.z); r.scale.setScalar(2.8); r.visible = true; (this.props ||= []).push(m, r); this.live.add(m, r); }
+    if (c.id === 'magnet' && !quiet) { const p = this.st.balls[c.b], C = this.hole.C.cup, m = pullLine({ x: p.x, y: p.y - R + 0.12, z: p.z }, { x: C.x, y: C.y + 0.12, z: C.z }); m.userData.pull = true; (this.props ||= []).push(m); this.live.add(m); }
+    if (quiet || c.id === 'berat') return;
+    V.onEffect?.(c);
+    const q = c.x !== undefined ? [c.x, y, c.z] : [b.x, b.y - R, b.z];
+    this.rings.add(q, { color: col, r: c.id === 'es' ? 2.6 : c.id === 'tembok' ? 2 : 1.7, life: 0.7, fill: 0.7 });
+    this.bursts.add([q[0], q[1] + 0.3, q[2]], T, { n: 34, color: { es: '#bff0ff', tembok: '#e8b080', bom: '#ffb347' }[c.id] || col, color2: '#ffffff', speed: 2, up: 3, size: 0.15, life: 0.8 });
+    if (c.id === 'tembok') { this.debris.add(q, 10, '#d8693a', T); this.cam.shake = 0.3; }
+  }
+
+  // Show the remaining cards at once and clear the arrows. The roll starts.
+  endReveal() {
+    const V = this.rev;
+    if (!V) return;
+    while (V.done < V.plan.length) this.cardOn(V.plan[V.done++], true);
+    this.rev = null; this.off = null; this.aims.forEach((m) => { m.visible = false; });
+  }
+  dropProps() { this.props?.forEach((p) => { p.removeFromParent(); p.traverse((o) => { o.geometry !== this.spot.geometry && o.geometry?.dispose(); o.material?.dispose?.(); }); }); this.props = null; }
 
   // ---------- Frame ----------
 
@@ -494,7 +599,8 @@ export class View {
 
   // real: time since the last frame. A replay must keep up with the room on a slow phone.
   frame(dt, real = dt) {
-    if (this.play_) this.stepPlay(real); else if (this.mode === 'aim' || this.mode === 'fly' || this.mode === 'show') this.stepIdle(dt); else if (this.st.balls.length) this.place(this.st, dt);
+    if (this.rev) this.stepReveal();
+    if (this.play_) this.stepPlay(real); else if (this.rev) this.stepIdle(dt); else if (this.mode === 'aim' || this.mode === 'fly' || this.mode === 'show') this.stepIdle(dt); else if (this.st.balls.length) this.place(this.st, dt);
     this.stepCamera(dt);
     this.onEvent('frame', dt);
     this.render(dt);

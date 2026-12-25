@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { revealTimes } from '../games/golf/engine.js';
 import { TIME, actGolf, createGolfRoom, joinGolf, leaveGolf, nextDeadline, registerCourse, tick, viewFor } from '../games/golf/room.js';
 import { COURSES } from '../games/golf/worlds/all-courses.js';
 
@@ -59,7 +60,8 @@ test('loading: starts when all are ready, or after 45 s with a bot for the late 
   y.until('aim');
   assert.equal(y.shoot('c').ok, false, 'a client that is not ready cannot shoot');
   y.shoot('a'); y.shoot('b');
-  assert.equal(y.room.phase, 'roll', 'the late player does not block the round');
+  assert.equal(y.room.phase, 'reveal', 'the late player does not block the round');
+  y.next();
   assert.ok(y.outs.at(-1).replay.events.some((e) => e.k === 'shot' && e.b === 2), 'a bot shoots for the late player');
   y.until('aim'); y.load('c');
   assert.ok(y.shoot('c').ok);
@@ -78,6 +80,7 @@ test('choices are secret until launch', () => {
   const x = aiming(['a', 'b', 'c']);
   x.room.players[0].cards = ['bom', 'es']; x.room.players[1].cards = ['es'];
   assert.ok(x.shoot('a', { a: 0.777, p: 0.654, d: 1.3, card: { id: 'bom', x: 1.234, z: 2.345 } }).ok);
+  assert.equal(x.see('b').shots, null);
   const raw = JSON.stringify(x.see('b'));
   for (const s of ['0.777', '0.654', '1.234', '"shot":{', 'bom', '"salt"', '"seed"']) assert.ok(!raw.includes(s), s);
   for (const id of ['"a"', '"c"']) assert.ok(!raw.includes(`"id":${id}`), 'player ids stay secret');
@@ -95,20 +98,41 @@ test('aim: ends early when all are locked, or at the deadline. Late and wrong sh
   for (const shot of [null, 'x', { a: 'q', p: 2 }, {}]) assert.equal(x.act('a', 'shoot', { round, hole: 0, shot }).ok, false);
   x.shoot('a'); x.act('a', 'unlock'); assert.equal(x.room.players[0].shot, null);
   x.shoot('a'); x.shoot('b');
-  assert.equal(x.room.phase, 'roll');
+  assert.equal(x.room.phase, 'reveal');
   assert.equal(x.shoot('a').ok, false, 'not in the aim phase');
 
   const y = aiming(), before = { ...y.room.st.balls[1] };
   y.shoot('a', { a: 1.57, p: 0.05, d: 0 }); y.next();
-  assert.equal(y.room.phase, 'roll');
+  assert.equal(y.room.phase, 'reveal'); y.next(); assert.equal(y.room.phase, 'roll');
   assert.ok(y.now >= y.room.ends - 60000 && y.now - T0 >= TIME.aim);
   assert.ok(Math.hypot(y.room.st.balls[1].x - before.x, y.room.st.balls[1].z - before.z) < 0.001, 'no shot: the ball stays');
+});
+
+test('reveal: all choices show, the time fits the cards, and nobody can change a shot', () => {
+  const x = aiming(['a', 'b', 'c']);
+  x.room.players[0].cards = ['tembok']; x.room.players[1].cards = ['berat'];
+  x.shoot('a', { a: 1.5, p: 0.3, d: 1.2, card: { id: 'tembok', x: 0.4, z: 5 } }); x.shoot('b', { a: 1.4, p: 0.8, card: { id: 'berat' } });
+  assert.equal(x.see('a').shots, null); x.next();
+  assert.equal(x.room.phase, 'reveal');
+  assert.equal(x.room.ends - x.now, revealTimes(2).total * 1000);
+  const { shots } = x.see('c');
+  assert.deepEqual([shots[0].d, shots[1].p, shots[0].card.id, shots[2]], [1.2, 0.8, 'tembok', null]);
+  assert.ok(!JSON.stringify(x.see('c')).includes('"id":"a"'), 'player ids stay secret');
+  x.act('a', 'unlock'); assert.ok(x.room.players[0].shot, 'the shot is final');
+  leaveGolf(x.room, 'b', x.now); assert.equal(x.room.phase, 'reveal');
+  const out = x.next();
+  assert.equal(out.type, 'launch'); assert.equal(x.see('a').shots, null);
+  assert.deepEqual(out.replay.events.filter((e) => e.k === 'card').map((e) => e.id), ['tembok', 'berat']);
+});
+
+test('nobody shoots: there is nothing to reveal', () => {
+  const x = aiming(); assert.equal(x.next().type, 'launch'); assert.equal(x.room.phase, 'roll');
 });
 
 test('used cards leave the hand, and only owned cards work', () => {
   const x = aiming();
   x.room.players[0].cards = ['hantu', 'hantu', 'berat'];
-  x.shoot('a', { a: 1.5, p: 0.3, card: { id: 'hantu' } }); x.shoot('b', { a: 1.5, p: 0.3, card: { id: 'zzz' } });
+  x.shoot('a', { a: 1.5, p: 0.3, card: { id: 'hantu' } }); x.shoot('b', { a: 1.5, p: 0.3, card: { id: 'zzz' } }); x.next();
   assert.deepEqual(x.room.players[0].cards, ['hantu', 'berat']);
   assert.equal(x.outs.at(-1).replay.events.filter((e) => e.k === 'card').length, 1);
 });
@@ -135,11 +159,11 @@ test('disconnect: a bot plays, the host moves, and a reconnect returns the same 
   const x = aiming(['a', 'b', 'c']);
   x.shoot('b'); x.shoot('c');
   assert.equal(x.room.phase, 'aim');
-  const out = leaveGolf(x.room, 'a', x.now);
-  assert.equal(out?.type, 'launch', 'the round does not wait for the missing player');
+  leaveGolf(x.room, 'a', x.now);
+  assert.equal(x.room.phase, 'reveal', 'the round does not wait for the missing player');
   assert.equal(x.room.hostId, 'b');
   assert.equal(x.see('b').players[0].on, false);
-  assert.ok(out.replay.events.some((e) => e.k === 'shot' && e.b === 0));
+  assert.ok(x.see('b').shots[0], 'a bot chooses for the missing player');
   assert.equal(leaveGolf(x.room, 'a', x.now), null, 'a second close changes nothing');
   const score = (x.room.players[0].score = 7);
   assert.ok(joinGolf(x.room, 'a', 'Ani', x.now).ok);
@@ -155,7 +179,7 @@ test('a short disconnect keeps a locked shot', () => {
   x.shoot('a', { a: 1.57, p: 0.12, d: 0 }); leaveGolf(x.room, 'a', x.now);
   joinGolf(x.room, 'a', 'Ani', x.now + 800); x.load('a');
   assert.equal(x.see('a').me.shot.p, 0.12);
-  x.shoot('b');
+  x.shoot('b'); x.next();
   assert.equal(x.outs.at(-1).replay.events.find((e) => e.k === 'shot' && e.b === 0).p, 0.12);
 });
 

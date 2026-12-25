@@ -371,7 +371,7 @@ export default function build(k) {
     surf[i] = surfMap(C); buildEdges(C, cv, b);
     for (const s of C.segs) if (s.kind === 'lentera') lights.push([s.ax + 0.36, s.ya + 1.45, s.az, 3.6, '#ff9a3c', 0.8], [s.ax + 0.36, s.ya + 0.2, s.az, 3.4, '#ff7a20', 0.25]);
     const stand = (x, y, z, s = 1) => birds.push({ x, y, z, s, yaw: rand() * 6, hop: rand() * 6, up: 0 });
-    let dam = null, wreck = null;
+    let dam = null, wreck = null, roof = null;
     if (i === 0) {
       const y = berg(b, 9.4, 6.6, 3.5, 2.1, 3, 1, 1.25); igloo(b, lights, 9.8, y - 0.02, 5.6, 1.3, 2.7); lantern(b, lights, [8, y, 7.6], 1.25);
       stand(7.6, y + 0.02, 6.2); stand(7.4, y + 0.02, 5.2, 0.85); stand(7.8, y, 8.8, 0.95); const y2 = berg(b, 0.9, 20.2, 3.5, 2, 5, 1.1, 1); igloo(b, lights, 0.5, y2, 20.4, 1.5, 1.85); igloo(b, lights, 2.9, y2 - 0.04, 21.4, 0.95, 2.2); lantern(b, lights, [-1.7, y2, 19], 1.3); stand(-0.7, y2 + 0.03, 18, 1); stand(0.1, y2 + 0.05, 17.6, 0.8); stand(1.9, y2 + 0.05, 18.1, 1.05); stand(2.8, y2 + 0.02, 18.6, 0.9);
@@ -380,7 +380,7 @@ export default function build(k) {
     } else if (i === 1) {
       const cols = ['#46dcff', '#8f7bff', '#5cf0e0', '#c07bff'], cr = (x, z, h, r, c, y = SEA) => { for (let j = 0; j < 7; j++) { const a = j * 0.9 + rand(), d = j ? r * (0.5 + rand() * 0.5) : 0; b.add(spireG[j % 4], crystal, [x + cos(a) * d, y - 0.2, z + sin(a) * d], [sin(a) * 0.36 * (j ? 1 : 0), a, -cos(a) * 0.36 * (j ? 1 : 0)], [r * 0.34, h * (j ? 0.4 + rand() * 0.4 : 1), r * 0.34], cols[(c + (j % 3 === 2 ? 1 : 0)) % 4]); } lights.push([x, y + h * 0.4, z, h * 2 + 2, cols[c], 0.34]); };
       for (const [x, z, h, r] of [[-10.6, 4, 7, 2.6], [-11.4, 9.5, 10, 3], [-11.2, 15.4, 9, 2.6], [-11.4, 21.6, 11, 3], [-8.4, 28, 9, 2.8], [11.6, 5, 8, 2.6], [12.4, 11, 11, 3], [11, 17, 10, 2.8], [9.4, 22.8, 10, 2.8], [7, 29, 9, 2.6]]) spires(b, x, z, h, r, 7);
-      arch(b, -11.5, 12, 8.4, 6.8, 3, 0.95, 1); arch(b, -11, 11, 16, 6.8, 3.2, 1.05, 5); arch(b, -10.6, 9.6, 23.4, 7, 3, 1, 9);
+      roof = new THREE.Group(); const rb = new geo.Batch(); arch(rb, -11.5, 12, 8.4, 6.8, 3, 0.95, 1); arch(rb, -11, 11, 16, 6.8, 3.2, 1.05, 5); arch(rb, -10.6, 9.6, 23.4, 7, 3, 1, 9); rb.build(roof); g.add(roof);
       cr(-5.6, 6.6, 2.8, 1, 0); cr(-5.4, 11.8, 2.2, 0.85, 1); cr(-8.9, 15.2, 2.6, 1, 2); cr(4.1, 9.4, 2, 0.9, 3); cr(5.6, 17.4, 3.4, 1.2, 0); cr(5.6, 22.6, 2.6, 1, 1); cr(-6.2, 25.6, 3, 1.1, 3); cr(-4.8, 1.4, 1.9, 0.8, 1); cr(5.2, 0.6, 2.2, 0.9, 2); cr(9, 9, 3, 1.1, 1);
       berg(b, 0, 36.6, 7, 7.4, 4, 1.3, 0.7); frozenFall(b, 0, 31.4, 10, 6.4, 8.6); for (let j = 0; j < 11; j++) { const x = (j - 5) * 1.25; b.add(rockG[j % 4], ice, [x, 6.9 - abs(x) * 0.12 + (j % 2) * 0.35, 32.3 + abs(x) * 0.1], j * 1.3, [1.35, 1.25 + (j % 3) * 0.3, 1.5]); } lights.push([0, 2.5, 30.6, 15, '#38d6ff', 0.4]);
       const y = berg(b, -9.4, 12.4, 1.4, 1.5, 6); stand(-9, y + 0.05, 12, 0.95); stand(-9.4, y + 0.05, 13, 0.8);
@@ -416,6 +416,7 @@ export default function build(k) {
         if (near && (sprayT += dt) > 1.7) { sprayT = 0; quake = 1; const x = -5 + rand() * 8; v.debris.add([x, 1.6, 31], 7, '#7fb4dc', v.time); for (let q = 0; q < 3; q++) v.bursts.add([-6 + rand() * 7, 2.6 + rand() * 1.4, 31.4], v.time, { n: 22, color: '#dfeaff', color2: '#ffffff', speed: 0.9, up: 0.4, size: 0.3, life: 1.3, bright: 0.9 }); v.cam.shake = max(v.cam.shake, 0.09); }
         quake *= Math.exp(-dt * 2.4);
         for (const m of mine) { const u = m.userData.heat, n = st.uses?.[m.userData.id] || 0; u.value += ((n ? 1 : 0) - u.value) * min(1, dt * 5); }
+        if (roof) roof.visible = v.mode !== 'over' || v.camera.position.y < 7; // the high camera looks down through the roof
         if (dam) { const q = on ? step(1.9, 2.7, age) : 0; dam.position.y = -4.4 * q; dam.rotation.z = q * 0.25; dam.visible = q < 0.98; if (on && age > 1.9 && age < 3 && !broke) { broke = true; for (const z of [15, 17, 19]) { v.bursts.add([-1.7, 0.6, z], v.time, { n: 46, color: '#bfeeff', color2: '#ffffff', speed: 3.6, up: 5.5, size: 0.24, life: 1, bright: 1.6 }); v.debris.add([-1.7, 0.4, z], 12, '#a8dcf4', v.time); } v.cam.shake = max(v.cam.shake, 0.7); } if (!on) broke = false; }
         if (wreck) { const q = on ? step(1.6, 2.9, age) : 0; wreck.rotation.x = -0.24 * q; wreck.rotation.y = 0.1 * q; wreck.position.set(-2.8 - 0.5 * q, -0.35 - 0.75 * q + (on && age < 3 ? sin(age * 31) * 0.05 * step(1.2, 1.7, age) : 0), 33.4 - 1.5 * q); wreck.rotation.z = sin(v.time * 26) * 0.012 * quake; }
         // New parts wait until the avalanche arrives.

@@ -54,9 +54,10 @@ export class BallView {
     }
     this.first = false;
     this.pos.set(x, y, z);
-    this.node.position.copy(this.pos); this.ring.position.set(x, floorY + 0.025, z);
+    // A ball that is drawn larger still stands on the ground.
+    this.node.position.set(x, y + R * (this.show - 1), z); this.ring.position.set(x, floorY + 0.025, z);
     this.ring.visible = floorY > -900 && this.node.visible;
-    const h = Math.max(0, y - R - floorY); this.ring.scale.setScalar(R * (2.3 + h * 0.5));
+    const h = Math.max(0, y - R - floorY); this.ring.scale.setScalar(R * (2.3 + h * 0.5) * this.show);
     this.sq *= Math.exp(-dt * 11);
     const s = this.sq * Math.cos(this.sq * 6), k = this.show * (this.heavy ? 1.18 : 1);
     // The squash axis follows the heading, but the pattern keeps its roll in world space.

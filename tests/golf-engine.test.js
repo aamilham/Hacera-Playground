@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CARDS, CARD_ORDER, DT, MAX_T, POINTS, R, SHOT_SPEED, SPEED_CAP, cleanShot, decodePath, navCost, newHole, rng, simulate, startEvent
+  CARDS, CARD_ORDER, cardPlan, DT, MAX_T, POINTS, R, SHOT_SPEED, SPEED_CAP, cleanShot, decodePath, navCost, newHole, rng, simulate, startEvent
 } from '../games/golf/engine.js';
 import { disc, lane, post, rect, ring, wall } from '../games/golf/kit.js';
 
@@ -185,6 +185,16 @@ test('cards: every card changes the round, in the documented order', () => {
   assert.ok(x(true).x > x(false).x + 0.5);
   const order = simulate(h, at(h, [0, 0], [3, 3], [-3, 3]), [shot(UP, 0.1, { card: { id: 'lompat' } }), shot(UP, 0.1, { card: { id: 'tukar', to: 0 } }), shot(UP, 0.1, { card: { id: 'es', x: 0, z: 5 } })]);
   assert.deepEqual(order.replay.events.filter((e) => e.k === 'card').map((e) => e.id), ['tukar', 'es', 'lompat']);
+});
+
+test('the card list of the reveal matches the simulation', () => {
+  const h = make(), st = at(h, [0, 0], [3, 3], [-3, 3], [2, 9]);
+  const shots = [shot(UP, 0.1, { card: { id: 'es', x: 0, z: 60 } }), shot(UP, 0.1, { card: { id: 'tukar', to: 0 } }), shot(UP, 0.1, { card: { id: 'tembok', x: 1, z: 6 } }), shot(UP, 0.1, { card: { id: 'tukar', to: 9 } })];
+  const plan = cardPlan(h, st, shots), res = simulate(h, st, shots);
+  assert.deepEqual(plan.map((c) => c.id), ['tukar', 'tembok', 'es'], 'a swap with nobody is not a card');
+  assert.deepEqual(res.replay.events.filter((e) => e.k === 'card').map((e) => [e.b, e.id]), plan.map((c) => [c.b, c.id]));
+  assert.deepEqual(res.st.extras, plan.filter((c) => c.extra).map((c) => c.extra));
+  assert.ok(Math.abs(Math.hypot(plan[2].x - 3, plan[2].z - 3) - 14) < 0.01, 'the range counts from the place after the swap');
 });
 
 test('launch delay is respected, and a player without a shot stays', () => {

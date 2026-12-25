@@ -10,7 +10,8 @@ export const G = {
   uFogB: { value: v4(1, 0.7, 0.4, 0) }, // fog color near the sun, height fog density
   uFogC: { value: v4(0, 0.3, 1, 0.2) }, // direction to the sun, height falloff
   uFogD: { value: v4(-5, 8, 1, 0) }, // base height, start distance, maximum, time
-  uEye: { value: v4(0, 0, 0, 0) }, // point that the camera looks at. w: 1 when objects in front of it must fade
+  uEye: { value: v4(0, 0, 0, 0) }, // point that the camera looks at. w: 1 when objects in front of it must fade, 2 when objects in front of uBalls must fade
+  uBalls: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, // w: 1 when used
   uDark: { value: v4(1, 1, 1, 0) } // x: light level (power failure), y: event amount, z: wetness, w: spare
 };
 
@@ -88,12 +89,16 @@ float sat(float x) { return clamp(x, 0.0, 1.0); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 `;
 
+// 0: this fragment hides the point at sf. se: fragment, both from the camera.
+const SEEN = /* glsl */`
+float seen(vec3 se, vec3 sf) { float sL = length(sf), st = dot(se, sf / sL), sr = length(se - sf / sL * st); return max(smoothstep(0.55, 1.25, sr / (0.25 + 0.75 * st / sL)), step(sL - 1.3, st)); }`;
 // Objects very close to the camera, or between the camera and the ball, fade out with a dot pattern.
 const SEE = /* glsl */`
   vec3 se = vWp - cameraPosition; float sl = length(se);
   if (uEye.w > 0.5) {
-    vec3 sf = uEye.xyz - cameraPosition; float sL = length(sf), st = dot(se, sf / sL), sr = length(se - sf / sL * st);
-    float keep = min(max(smoothstep(0.55, 1.25, sr / (0.25 + 0.75 * st / sL)), step(sL - 1.3, st)), smoothstep(1.2, 3.2, sl));
+    float keep = smoothstep(1.2, 3.2, sl);
+    if (uEye.w < 1.5) keep = min(keep, seen(se, uEye.xyz - cameraPosition));
+    else if (vWp.y > uEye.y + 0.7) for (int i = 0; i < 6; i++) if (uBalls[i].w > 0.5) keep = min(keep, seen(se, uBalls[i].xyz - cameraPosition));
     if (keep < 0.999 && keep < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
   }`;
 
@@ -123,7 +128,7 @@ export function mat(o = {}) {
         vec3 wp0 = (modelMatrix * wp0_).xyz;
         ${vert}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${LIB}${rim ? 'uniform vec4 uRim;' : ''}${solid ? '' : 'uniform vec4 uEye;'}`)
+      .replace('#include <common>', `#include <common>\n${LIB}${rim ? 'uniform vec4 uRim;' : ''}${solid ? '' : `uniform vec4 uEye, uBalls[6];${SEEN}`}`)
       .replace('void main() {', `${pars}\nvoid main() {`)
       .replace('#include <clipping_planes_fragment>', solid ? '' : SEE)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

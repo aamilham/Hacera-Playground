@@ -1,7 +1,7 @@
 // Golf Rusuh client: screens, controls, and the match flow. The room logic runs in a Worker (online or local).
 import { RoomSocketClient, createOnlineRoom } from '/shared/network.js';
 import { getOrCreatePlayerId, getSavedNickname, getWorkerBaseUrl, setSavedNickname } from '/shared/config.js';
-import { CARDS, FIRST_BONUS, KNOCK_BONUS, MAX_ROUNDS, POINTS, SPOT_RANGE } from './engine.js';
+import { CARDS, FIRST_BONUS, KNOCK_BONUS, MAX_ROUNDS, POINTS, REVEAL, SPOT_RANGE, cardPlan, revealTimes } from './engine.js';
 import { WORLDS, worldBytes, worldById } from './worlds/index.js';
 import { downloadWorld } from './render/load.js';
 import { View } from './render/view.js';
@@ -67,7 +67,8 @@ function apply(r) {
     view.holeKey = `${r.match}|${r.holeNo}`; replays = []; aim = null;
     view.enterHole(r.holeNo % 3); view.setPlayers(r.players.map((p, i) => ({ color: p.color, me: i === r.you }))); makeTags();
   }
-  if (fresh) { view.setState(structuredClone(r.st)); enterPhase(); } else if (r.phase === 'shop') shop();
+  // The reveal starts from the picture of the aim phase.
+  if (fresh) { if (r.phase !== 'reveal' || old?.phase !== 'aim') view.setState(structuredClone(r.st)); enterPhase(); } else if (r.phase === 'shop') shop();
   drawHud();
 }
 
@@ -78,7 +79,7 @@ function enterPhase() {
   drag = null; $('hud').classList.remove('aiming');
   show('result', r.phase === 'result'); show('shop', r.phase === 'shop'); show('skipBtn', r.phase === 'intro');
   $('skipBtn').disabled = false; $('skipBtn').textContent = 'Lewati'; view.liftTo = r.phase === 'result' || r.phase === 'shop' ? 0.2 : 0; view.hold = null; view.showAim(null);
-  sound.slow(false); sound.setLevel(r.phase === 'roll' || r.phase === 'event' ? 1 : 0); hint('');
+  sound.slow(false); sound.setLevel(['reveal', 'roll', 'event'].includes(r.phase) ? 1 : 0); hint(''); count(0); show('aims', false);
   if (r.phase === 'intro') { view.setMode('fly', {}); banner(hole().name, `${worldById(r.worlds[Math.floor(r.holeNo / 3)]).name} · Lubang ${r.holeNo + 1} dari ${r.holeCount}`, '', 3800); }
   if (r.phase === 'aim') {
     aim = null; placing = null; sent = false; view.setMode('aim', {});
@@ -89,7 +90,34 @@ function enterPhase() {
   }
   if (r.phase === 'result') result();
   if (r.phase === 'shop') { view.setMode('show', cupCam(9, 0.12)); shop(); }
-  if (r.phase === 'roll' || r.phase === 'event') view.setMode('follow'); // joined in the middle of a round
+  if (r.phase === 'reveal') reveal();
+  if (r.phase === 'roll' || r.phase === 'event') view.setMode('over'); // joined in the middle of a round
+}
+
+// Every player sees the same: each card and its owner, then all aims and a countdown.
+const CARD_SOUND = { tukar: 'portal', tembok: 'strike', es: 'crack', bom: 'land', hantu: 'portal', berat: 'strike', magnet: 'carry', lompat: 'bounce' };
+function reveal() {
+  const r = room, plan = cardPlan(hole(), r.st, r.shots), T = revealTimes(plan.length), name = (i) => (i === r.you ? 'Kamu' : r.players[i].name);
+  aim = null; placing = null;
+  view.reveal({
+    plan, shots: r.shots, card: T.card, time: () => T.total - left() / 1000,
+    onCard(c) {
+      clearTimeout(bannerTimer); sound.sfx('card');
+      $('banner').innerHTML = `<div class="play"><span>${ball(r.players[c.b].color)}${esc(name(c.b))} pakai</span><b class="k-${c.id}">${icon(c.id)}${CARDS[c.id].name}</b>${c.id === 'tukar' ? `<span>dengan ${ball(r.players[c.to].color)}${esc(name(c.to))}</span>` : ''}</div>`;
+    },
+    onEffect(c) { sound.sfx(CARD_SOUND[c.id], 9); buzz(c.b === r.you ? 30 : 12); },
+    onAims() {
+      $('banner').innerHTML = '';
+      $('aims').innerHTML = r.players.map((p, i) => { const s = r.shots[i]; return r.st.balls[i].done ? '' : `<li class="${i === r.you ? 'me' : ''}${s ? '' : ' none'}">${ball(p.color)}<b>${esc(name(i))}</b>${s ? `<em>${Math.round(s.p * 100)}%</em><i style="--p:${s.p.toFixed(2)}"></i><small>${s.d ? `+${num(s.d)} d` : ''}</small>` : '<small>Tidak menembak</small>'}</li>`; }).join('');
+      show('aims');
+    }
+  });
+}
+let counted = 0;
+function count(n) {
+  if (n === counted) return;
+  counted = n; $('count').innerHTML = n ? `<b>${n}</b>` : '';
+  if (n) { sound.sfx('count', n); buzz(15); }
 }
 
 const cupCam = (dist, spin) => { const c = view.hole.C.cup; return { x: c.x, y: c.y + 0.5, z: c.z, yaw: Math.PI / 2, pitch: 0.4, dist, spin }; };
@@ -106,7 +134,7 @@ function startReplay(m) {
     banner(e.name, e.text, 'bad', 3000); sound.sfx('warn'); buzz([90, 50, 90, 50, 160]);
   } else { banner('Luncurkan!', '', 'good', 700); sound.sfx('go'); }
   view.hold = null;
-  view.play(m.replay, { cam: m.type === 'event' ? view.world.spec.eventCam : null, focus: room.st.balls[room.you] && m.replay.paths[room.you] ? room.you : undefined, onDone: () => { replaying = false; if (next) { const n = next; next = null; view.setState(structuredClone(n.st)); room = n; drawHud(); if (n.phase !== 'roll' && n.phase !== 'event') { key = ''; apply(n); } } } });
+  view.play(m.replay, { cam: m.type === 'event' ? view.world.spec.eventCam : null, revealed: Boolean(view.rev), focus: room.st.balls[room.you] && m.replay.paths[room.you] ? room.you : undefined, onDone: () => { replaying = false; if (next) { const n = next; next = null; view.setState(structuredClone(n.st)); room = n; drawHud(); if (n.phase !== 'roll' && n.phase !== 'event') { key = ''; apply(n); } } } });
   drawHud();
 }
 
@@ -141,11 +169,12 @@ function frame() {
     // A shot that is drawn but not locked still counts when the time ends.
     if (ms < 260 && aim && !sent && !(drag?.aim && drag.on === false) && !me().shot) lock();
   }
+  if (room.phase === 'reveal') count(ms > 0 && ms <= REVEAL.count * 1000 ? Math.ceil(ms / 1000) : 0);
   if (room.phase === 'shop') $('shopDone').textContent = room.players[room.you]?.ready ? `Menunggu… ${s}` : `Siap · ${s}`;
   if (view.slowmo !== wasSlow) { wasSlow = view.slowmo; sound.slow(wasSlow); }
   for (const t of tags) {
     const b = view.balls[t.i], p = b && view.screen(b.x, b.y + 0.62, b.z), on = b?.on && b.node.visible && p.on && view.mode !== 'fly';
-    t.el.style.opacity = !on ? 0 : t.i === room.you ? (drag?.aim ? 0 : 1) : drag?.aim ? 0.25 : 0.85;
+    t.el.style.opacity = !on || view.rev?.aims ? 0 : t.i === room.you ? (drag?.aim ? 0 : 1) : drag?.aim ? 0.25 : 0.85;
     if (on) t.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
   // Pointer to the hole. It stays at the edge of the screen when the hole is out of view.

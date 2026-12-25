@@ -1,6 +1,6 @@
 // Golf Rusuh room logic. Pure JavaScript, no I/O. Every function gets `now` (ms), so tests can control time.
 // The Cloudflare Worker runs it for online play. solo-worker.js runs it for solo play.
-import { CARDS, MAX_ROUNDS, cleanShot, newHole, playTime, rng, simulate, startEvent } from './engine.js';
+import { CARDS, MAX_ROUNDS, cardPlan, cleanShot, newHole, playTime, revealTimes, rng, simulate, startEvent } from './engine.js';
 import { botShop, botShot } from './bots.js';
 import { WORLDS } from './worlds/index.js';
 
@@ -20,7 +20,7 @@ export function createGolfRoom(code, salt = Math.floor(Math.random() * 2 ** 32))
   return {
     code: String(code || '').toUpperCase(), game: 'golf',
     status: 'lobby', // lobby | playing | over
-    phase: null, // loading | intro | event | aim | roll | result | shop (when status is playing)
+    phase: null, // loading | intro | event | aim | reveal | roll | result | shop (when status is playing)
     hostId: null, players: [], settings: { worlds: [], quick: false },
     match: 0, salt, seed: 1, worlds: [], holeNo: 0, st: null, best: null, ends: 0, left: 0, solo: false
   };
@@ -222,13 +222,21 @@ function apply(room, res) {
   });
 }
 
-function launch(room, now) {
+// All choices are final now, so everybody can see them. Returns false when nobody shoots.
+function reveal(room, now) {
   const hole = holeOf(room), st = room.st;
-  const shots = room.players.map((p, i) => {
-    if (st.balls[i].done) return null;
-    if (p.shot || active(room, p)) return p.shot;
-    return cleanShot(botShot(hole, st, i, p.cards, random(room, room.holeNo, st.round, i)), p);
+  room.players.forEach((p, i) => {
+    if (st.balls[i].done) p.shot = null;
+    else if (!p.shot && !active(room, p)) p.shot = cleanShot(botShot(hole, st, i, p.cards, random(room, room.holeNo, st.round, i)), p);
   });
+  const shots = room.players.map((p) => p.shot);
+  if (!shots.some(Boolean)) return false;
+  phase(room, 'reveal', now + revealTimes(cardPlan(hole, st, shots).length).total * 1000);
+  return true;
+}
+
+function launch(room, now) {
+  const hole = holeOf(room), st = room.st, shots = room.players.map((p) => p.shot);
   shots.forEach((s, i) => { if (s?.card) { const c = room.players[i].cards; c.splice(c.indexOf(s.card.id), 1); } });
   const res = simulate(hole, st, shots);
   room.st = res.st; apply(room, res);
@@ -266,7 +274,8 @@ export function tick(room, now) {
       else { if (late) room.ends = now + 15000; moved = false; } // nobody is ready: wait longer
     } else if (room.phase === 'intro' && (late || all((p) => p.ready))) out = round(room, now);
     else if (room.phase === 'event' && late) aim(room, now);
-    else if (room.phase === 'aim' && (now >= room.ends + TIME.grace || (all((p) => p.shot || room.st.balls[room.players.indexOf(p)].done)))) out = launch(room, now);
+    else if (room.phase === 'aim' && (now >= room.ends + TIME.grace || (all((p) => p.shot || room.st.balls[room.players.indexOf(p)].done)))) { if (!reveal(room, now)) out = launch(room, now); }
+    else if (room.phase === 'reveal' && late) out = launch(room, now);
     else if (room.phase === 'roll' && late) {
       if (room.st.round >= MAX_ROUNDS || room.st.balls.every((b) => b.done)) {
         for (const p of room.players) p.coins += HOLE_COINS;
@@ -292,12 +301,12 @@ export function nextDeadline(room) {
   return room.ends + (room.phase === 'aim' ? TIME.grace : 0);
 }
 
-/** What one player may see. Other players' shots, cards, and ids stay secret. */
+/** What one player may see. Other players' ids and hands stay secret. Shots stay secret until the reveal. */
 export function viewFor(room, id, now) {
   const you = room.players.findIndex((p) => p.id === id), me = room.players[you];
   return {
     code: room.code, game: 'golf', status: room.status, phase: room.phase, now, ends: room.ends, match: room.match, settings: room.settings,
-    worlds: room.worlds, holeNo: room.holeNo, holeCount: holeCount(room), st: room.st, best: room.phase === 'result' ? room.best : null,
+    worlds: room.worlds, holeNo: room.holeNo, holeCount: holeCount(room), st: room.st, best: room.phase === 'result' ? room.best : null, shots: room.phase === 'reveal' ? room.players.map((p) => p.shot) : null,
     you, host: room.players.findIndex((p) => p.id === room.hostId),
     players: room.players.map((p) => ({ name: p.name, color: p.color, bot: p.bot, on: p.bot || p.connected, loaded: p.loaded >= worldIndex(room), locked: Boolean(p.shot), ready: p.ready, score: p.score, coins: p.coins, cards: p.cards.length, holes: p.holes, stats: p.stats })),
     me: me ? { cards: me.cards, shot: me.shot, offers: me.offers } : null

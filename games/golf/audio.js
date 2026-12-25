@@ -142,6 +142,7 @@ const SFX = {
   tick: (t) => tone(t, { type: 'square', f: 980, d: 0.03, g: 0.05 }),
   draw: (t, v) => tone(t, { type: 'triangle', f: 170 + v * 330, d: 0.03, g: 0.05 }),
   warn: (t) => { for (const k of [0, 0.32]) { tone(t + k, { type: 'sawtooth', f: 233, d: 0.24, g: 0.1, send: 0.4 }); tone(t + k, { type: 'sawtooth', f: 330, d: 0.24, g: 0.08, send: 0.4 }); } },
+  count: (t, v) => { tone(t, { type: 'triangle', f: v > 1 ? 440 : 660, d: 0.2, g: 0.3, send: 0.2 }); tone(t, { f: 90, to: 50, d: 0.14, g: 0.3 }); },
   go: (t) => up(t, 64, [0, 7, 12], 0.05, { g: 0.16, d: 0.5 }),
   buy: (t) => up(t, 84, [0, 4, 7], 0.05, { g: 0.12, d: 0.35 }),
   win: (t) => up(t, 67, [0, 4, 7, 12, 7, 12, 16, 19], 0.13, { g: 0.2, d: 1.1 })

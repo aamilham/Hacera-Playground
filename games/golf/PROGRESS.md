@@ -14,7 +14,14 @@
 ## Not built
 Worlds 7 to 10 (Stasiun Antariksa, Pabrik Robot, Kota Permen, Makam Pasir). The owner of the repo reduced the scope to 6 worlds. The engine already has the shared features that they need: low gravity, belts that reverse on a flag, magnets, bouncy walls, rising liquid, deep sand, and rotating rooms. The README explains how to add a world.
 
+## Phases
+Room status: `lobby`, `playing`, `over`. Phases while playing: `loading`, `intro`, `aim`, `reveal`, `roll`, `event`, `result`, `shop`.
+- `reveal` starts when all choices are final. It shows each card with its owner (1.5 s, or 1 s each when there are more than 3), then all aims with power and delay, and a 3 s countdown. It is skipped when nobody shoots.
+- `cardPlan` in `engine.js` gives the list of cards to the simulation and to the reveal, so both always match.
+- The bomb explodes at the start of `roll`, not in the reveal, because it moves balls that already have an aim.
+
 ## Decisions
+- In `reveal` and `roll`, every player sees the same high camera (57 degrees, toward the hole) that keeps all balls in view. Balls are drawn up to 1.7 times larger when the camera is far away.
 - One room state machine (`room.js`) serves the Worker and solo play. Solo runs it in a Web Worker.
 - Moving parts follow the hole clock. The clock runs only while balls roll. During aim, the client previews the next 3 s in a loop.
 - Every player gets 2 coins after each hole, so the shop is always useful.

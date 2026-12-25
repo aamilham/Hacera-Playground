@@ -325,6 +325,32 @@ export function startEvent(hole, st) {
   return e;
 }
 
+// The reveal shows each card, then all aims with a countdown. Seconds.
+export const REVEAL = { card: 1.5, fast: 1, pan: 0.9, count: 3 };
+export const revealTimes = (cards) => { const card = cards > 3 ? REVEAL.fast : REVEAL.card; return { card, cards: cards * card, total: cards * card + REVEAL.pan + REVEAL.count }; };
+
+/** Cards of one round in the order in which they take effect. The simulation and the reveal use the same list. */
+export function cardPlan(hole, st, shots) {
+  const n = st.balls.length, at = st.balls.map((b) => [b.x, b.z]), played = [], plan = [];
+  for (let k = 0; k < n; k++) { const i = (k + st.round) % n; if (shots[i]?.card && !st.balls[i].done) played.push([i, shots[i].card]); }
+  played.sort((p, q) => CARD_ORDER.indexOf(p[1].id) - CARD_ORDER.indexOf(q[1].id));
+  for (const [i, c] of played) {
+    const e = { b: i, id: c.id }, until = st.round + 1;
+    if (c.id === 'tukar') {
+      if (!st.balls[c.to] || c.to === i || st.balls[c.to].done) continue;
+      e.to = c.to; [at[i], at[c.to]] = [at[c.to], at[i]];
+    }
+    if (c.x !== undefined) {
+      const dx = c.x - at[i][0], dz = c.z - at[i][1], k = Math.min(1, SPOT_RANGE / (Math.hypot(dx, dz) || 1));
+      e.x = at[i][0] + dx * k; e.z = at[i][1] + dz * k;
+    }
+    if (c.id === 'tembok') e.extra = { type: 'tembok', x: e.x, z: e.z, a: navDir(hole, st, e.x, e.z) + Math.PI / 2, until };
+    if (c.id === 'es') e.extra = { type: 'es', x: e.x, z: e.z, r: ES_R, until };
+    plan.push(e);
+  }
+  return plan;
+}
+
 // The event is a simulation without shots. It starts at the time of the event flag.
 const inEvent = (hole, st) => Boolean(hole.event) && st.t === st.flags[hole.event.flag];
 
@@ -449,29 +475,16 @@ export function simulate(hole, st, shots, opts = {}) {
   }
 
   // ---- Cards, in the documented order ----
-  const n = st.balls.length;
-  const played = [];
-  for (let k = 0; k < n; k++) { const i = (k + st.round) % n; if (shots[i]?.card && !st.balls[i].done) played.push([i, shots[i].card]); }
-  played.sort((p, q) => CARD_ORDER.indexOf(p[1].id) - CARD_ORDER.indexOf(q[1].id));
-  for (const [i, c] of played) {
-    const b = balls[i];
-    let { x, z } = c;
-    if (x !== undefined) {
-      const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz);
-      if (d > SPOT_RANGE) { x = b.x + (dx / d) * SPOT_RANGE; z = b.z + (dz / d) * SPOT_RANGE; }
-    }
+  for (const c of cardPlan(hole, st, shots)) {
+    const i = c.b, b = balls[i], { x, z } = c;
     if (c.id === 'tukar') {
       const o = balls[c.to];
-      if (!o || o === b || st.balls[c.to].done) continue;
       for (const k of ['x', 'y', 'z']) [b[k], o[k]] = [o[k], b[k]];
       ev('card', { b: i, id: c.id, to: c.to, x: b.x, z: b.z });
       continue;
     }
     ev('card', { b: i, id: c.id, ...(x === undefined ? {} : { x: +x.toFixed(2), z: +z.toFixed(2) }) });
-    if (c.id === 'tembok') {
-      const a = navDir(hole, st, x, z) + Math.PI / 2;
-      extras.push({ type: 'tembok', x, z, a, until: st.round + 1 });
-    } else if (c.id === 'es') extras.push({ type: 'es', x, z, r: ES_R, until: st.round + 1 });
+    if (c.extra) extras.push({ ...c.extra });
     else if (c.id === 'bom') { b.bombs = 1; ev('boom', { x, z, r: BOMB_R }); explode(x, z, BOMB_R, 9, i); }
     else if (c.id === 'hantu') b.ghost = true;
     else if (c.id === 'berat') b.heavy = true;

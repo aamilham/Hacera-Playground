@@ -323,6 +323,23 @@ export function icePatch(r) {
   return g;
 }
 
+/** Bomb of a card. It lies on its target with a lit fuse. */
+export function cardBomb() {
+  const g = new THREE.Group(), b = new geo.Batch(), iron = mat({ color: '#4a5070', roughness: 0.3, metalness: 0.3, rim: ['#ffb070', 1.6, 2], solid: true });
+  b.add(geo.ball(0.42, 26, 18), iron, [0, 0.42, 0]); b.add(geo.cyl(0.15, 0.15, 0.14, 14), iron, [0, 0.8, 0]); b.build(g);
+  const spark = fx.glow('#ffb52e', 1.1, 2.6); spark.position.set(0.05, 1.08, 0); g.add(spark);
+  g.userData.update = (T) => spark.scale.setScalar(0.8 + 0.35 * Math.abs(Math.sin(T * 23) * Math.sin(T * 9.1)));
+  return g;
+}
+
+/** Line of moving arrows from a ball to the hole, for the Magnet card. */
+export function pullLine(a, c) {
+  const len = Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z), m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, len).rotateX(-Math.PI / 2), fxMat({ add: false, fog: false, depthTest: false, uniforms: { uL: { value: len }, uK: { value: 0 } }, pars: 'uniform float uL, uK;',
+    frag: 'float x = abs(vUv.x - 0.5) * 2.0, y = vUv.y * uL * 1.6, s = fract(y + x * 0.55 + uT * 2.4); alpha = smoothstep(0.42, 0.34, s) * smoothstep(1.0, 0.8, x) * step(1.0 - vUv.y, uK); col = mix(vec3(1.0, 0.25, 0.38), vec3(1.0, 0.85, 0.75), smoothstep(0.3, 0.0, s)) * 1.6;' }));
+  m.position.set((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2); m.lookAt(c.x, c.y, c.z); m.renderOrder = 963;
+  return m;
+}
+
 let brick;
 export function cardWall() {
   const g = new THREE.Group(), b = new geo.Batch();
