@@ -11,7 +11,7 @@ export const WORLDS = [
   },
   {
     id: 'pasar', name: 'Pasar Malam', look: 'Lampu neon dan lentera di bawah hujan', tip: 'Masuk ke kabin bawah bianglala untuk naik ke panggung. Gerobak yang lewat mendorong bola.',
-    colors: ['#ff3ea5', '#141a3c'], files: { 'kayu_c.webp': 13730, 'kayu_n.webp': 15278, 'ubin_c.webp': 113898, 'ubin_n.webp': 44154 }, js: 80034
+    colors: ['#ff3ea5', '#141a3c'], files: { 'kayu_c.webp': 13730, 'kayu_n.webp': 15278, 'ubin_c.webp': 113898, 'ubin_n.webp': 44154 }, js: 80079
   },
   {
     id: 'laut', name: 'Laut Dalam', look: 'Karang berwarna dan kapal karam di dasar laut', tip: 'Arus mendorong bola searah panah. Gelembung besar mengangkat bola ke tempat tinggi.',

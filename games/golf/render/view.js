@@ -17,6 +17,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (u) => u * u * (3 - 2 * u);
+// Three.js keeps the last map of its shared shadow material. A material for each world ends with the world.
+const ownDepth = (o, m) => { if (o.castShadow) o.customDepthMaterial ||= m; };
 
 export class View {
   constructor(canvas, { reduced = false, onEvent = () => {}, onQuality = () => {} } = {}) {
@@ -112,7 +114,7 @@ export class View {
     this.dropWorld();
     const textures = [], rand = mulberry(11), view = this;
     const k = {
-      THREE, geo, fx, mat, fxMat, G, rand, noise: noiseTexture, view, floorU: { uMap: { value: null }, uBox: { value: null }, uCup: { value: null }, uMarks: { value: noiseTexture } },
+      THREE, geo, fx, mat, fxMat, G, rand, depth: new THREE.MeshDepthMaterial(), noise: noiseTexture, view, floorU: { uMap: { value: null }, uBox: { value: null }, uCup: { value: null }, uMarks: { value: noiseTexture } },
       floorMat: (o) => floorMat(k, o),
       tex: (name, { srgb = false, repeat = 1 } = {}) => {
         const t = new THREE.Texture(files.get(name));
@@ -147,7 +149,7 @@ export class View {
       await onStep(0.35 + 0.35 * ((i + 1) / course.holes.length));
     }
     if (spec.soft) W.marks = new Marks(this.renderer);
-    group.traverse((o) => { if (o.userData.count) o.geometry.instanceCount = Math.ceil(o.userData.count * this.q.particles); });
+    group.traverse((o) => { if (o.userData.count) o.geometry.instanceCount = Math.ceil(o.userData.count * this.q.particles); ownDepth(o, k.depth); });
     // Compile every shader and upload every texture before the first shot.
     for (const t of textures) this.renderer.initTexture(t);
     // One ball of each color stays, so the browser keeps the compiled ball shaders.
@@ -192,7 +194,9 @@ export class View {
     const mats = new Set();
     for (const h of W.holes) h.view.dispose();
     W.group.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) mats.add(m); });
-    for (const m of mats) { for (const key in m) if (m[key]?.isTexture && m[key] !== noiseTexture) m[key].dispose(); m.dispose(); }
+    // Textures are in material maps and in shader uniforms.
+    for (const m of mats) { for (const t of [...Object.values(m), ...[...Object.values(m.uniforms || {}), ...Object.values(m.userData.u || {})].map((u) => u?.value)]) if (t?.isTexture && t !== noiseTexture) t.dispose(); m.dispose(); }
+    W.k.depth.dispose();
     W.textures.forEach((t) => { t.dispose(); t.source.data?.close?.(); }); W.env.dispose(); W.marks?.dispose();
     this.renderer.renderLists.dispose();
   }

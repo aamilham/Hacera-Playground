@@ -351,7 +351,7 @@ export default function build(k) {
   const backdrop = (root) => {
     uShow.value = 0;
     const wg = new THREE.PlaneGeometry(320, 320).rotateX(-Math.PI / 2), wm = new THREE.Mesh(wg, water); wm.position.set(0, WY, 40); root.add(wm);
-    wg.addEventListener('dispose', () => { freeMirror(); mirror.blur.dispose(); neonT.dispose(); bannerT.dispose(); lampMaps.forEach((t) => t.dispose()); });
+    wg.addEventListener('dispose', () => { freeMirror(); mirror.blur.dispose(); mirror.scene.children[0].geometry.dispose(); neonT.dispose(); bannerT.dispose(); lampMaps.forEach((t) => t.dispose()); });
     // Big Ferris wheel
     const b = new geo.Batch(), f = new geo.Batch(), S = { b: f, dots: [], lamps: [], steam: [] }; big = new THREE.Group(); big.position.set(0, WH, WZ);
     for (const z of [-1, 1]) {
