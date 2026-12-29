@@ -22,11 +22,11 @@ const NORMAL = { aim: 0.028, power: 0.045, think: 1, coin: 1.5, fall: 5, sure: 1
 export const BOTS = [
   { name: 'Messi', tag: 'GOAT', aim: 0.008, power: 0.014, think: 3, like: ['magnet', 'hantu'] },
   { name: 'Ronaldo', tag: 'Meriam', aim: 0.024, power: 0.05, bold: 7, sure: 0.5, like: ['lompat', 'berat'] },
-  { name: 'Neymar', tag: 'Jago Trik', coin: 6, fall: 0, sure: 0.3, like: ['tukar', 'es'] },
-  { name: 'Mbappe', tag: 'Kilat', aim: 0.032, bold: 3, quick: true, like: ['lompat', 'hantu'] },
-  { name: 'Haaland', tag: 'Seruduk', aim: 0.022, hit: 1.5, like: ['berat', 'bom'] },
-  { name: 'Zidane', tag: 'Tenang', aim: 0.018, power: 0.03, wait: 0.5, late: 0.4, like: ['magnet', 'tembok'] },
-  { name: 'Maradona', tag: 'Tak Terduga', mood: 1, attack: 0.9, like: ['bom', 'tembok', 'tukar'] }
+  { name: 'Neymar', tag: 'Jago Trik', coin: 6, fall: 0, sure: 0.3, like: ['tukar', 'pusing'] },
+  { name: 'Mbappe', tag: 'Kilat', aim: 0.032, bold: 3, quick: true, like: ['kentut', 'lompat'] },
+  { name: 'Haaland', tag: 'Seruduk', aim: 0.022, hit: 1.5, like: ['berat', 'rantai'] },
+  { name: 'Zidane', tag: 'Tenang', aim: 0.018, power: 0.03, wait: 0.5, late: 0.4, like: ['cermin', 'magnet'] },
+  { name: 'Maradona', tag: 'Tak Terduga', mood: 1, attack: 0.9, like: ['copet', 'pusing', 'bom'] }
 ];
 /** Style of a bot by its name. A bot that plays for a person has the normal style. */
 export const styleOf = (name) => ({ ...NORMAL, ...BOTS.find((b) => b.name === name) });
@@ -89,7 +89,7 @@ export function botShot(hole, st, i, cards, rand, style = NORMAL) {
   if (!style.quick && (style.wait || hole.movers || hole.fields || hole.carries)) for (const d of [0.8, 1.6, 2.4]) { best = top(); add(best.shot.a, best.shot.p, d); }
   if (!card && rand() < 0.6) {
     best = top();
-    for (const id of ['lompat', 'magnet']) if (cards.includes(id)) add(best.shot.a, best.shot.p, best.shot.d, id);
+    for (const id of ['lompat', 'magnet', 'kentut']) if (cards.includes(id)) add(best.shot.a, best.shot.p, best.shot.d, id);
   }
 
   // Prefer a shot that still works with a small error.
@@ -114,8 +114,9 @@ export function botShot(hole, st, i, cards, rand, style = NORMAL) {
   // Attack cards: aim at the leading rival.
   if (!card && rand() < style.attack) {
     const lead = costs.reduce((m, c, j) => (j !== i && c < (m < 0 ? Infinity : costs[m]) ? j : m), -1);
-    const other = cards.filter((c) => ['bom', 'tembok', 'es', 'berat', 'hantu'].includes(c)), id = other.find((c) => style.like.includes(c)) || other[0];
+    const other = cards.filter((c) => ['bom', 'tembok', 'es', 'berat', 'hantu', 'pusing', 'rantai', 'cermin', 'copet'].includes(c)), id = other.find((c) => style.like.includes(c)) || other[0];
     if (id && CARDS[id].aim === 'self') card = { id };
+    else if (id && CARDS[id].aim === 'rival') { if (lead >= 0 && costs[lead] < Infinity) card = { id, to: lead }; }
     else if (id && lead >= 0 && costs[lead] < Infinity) {
       const b = st.balls[lead], p = navPath(hole, st, b.x, b.z, b.y - R), q = p[Math.min(p.length - 1, id === 'bom' ? 1 : 5)];
       const back = id === 'bom' ? 0.8 : 0; // push the rival away from the hole

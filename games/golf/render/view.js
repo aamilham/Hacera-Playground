@@ -294,7 +294,7 @@ export class View {
   }
 
   // End a replay at once. The next state from the room is the truth.
-  cut() { this.endReveal(); this.dropProps(); this.play_ = null; this.slowmo = false; this.balls.forEach((b) => { b.gone = false; b.moving = false; b.ghost(false); b.heavy = false; }); }
+  cut() { this.endReveal(); this.dropProps(); this.play_ = null; this.chain = []; this.slowmo = false; this.balls.forEach((b) => { b.gone = false; b.moving = false; b.ghost(false); b.heavy = false; }); }
 
   at(path, k, t, idx = this.play_.idx) {
     let i = idx[k];
@@ -330,6 +330,10 @@ export class View {
   fire(e, r) {
     const T = this.time, b = this.balls[e.b], p = b ? [b.x, b.y, b.z] : [e.x || 0, 0.3, e.z || 0], c = COLORS[b?.i ?? 5], st = this.st, C = this.hole.C;
     const ground = (x, z) => [x, C.top(x, z), z];
+    if (e.k === 'card' && e.id === 'rantai' && !e.fail && !this.play_?.o.revealed) this.chain.push([e.b, e.to]);
+    if (e.k === 'snap') this.chain = this.chain.filter(([i, j]) => !(i === e.b && j === e.c));
+    if (e.k === 'gas') { const back = [p[0] - Math.cos(e.a) * 0.7, p[1], p[2] - Math.sin(e.a) * 0.7]; this.bursts.add(back, T, { n: 90, color: '#b9d84a', color2: '#7f9a2a', speed: 2.6, up: 1.6, size: 0.42, life: 1.3, bright: 0.9 }); this.rings.add([back[0], back[1] - R, back[2]], { color: '#c6e05a', r: 2.6, life: 0.6, fill: 1 }); }
+    if (e.k === 'steal') { const q = this.balls[e.on]; this.bursts.add([q.x, q.y + 0.4, q.z], T, { n: 16, color: '#ffc93c', color2: '#fff4c4', speed: 1.6, up: 2.8, size: 0.12 }); }
     if (e.k === 'card' && this.play_?.o.revealed) { if (e.id === 'hantu') b.ghost(true); if (e.id === 'berat') b.heavy = true; return; } // everybody saw this card in the reveal
     if (e.k === 'boom') this.dropProps();
     if (e.k === 'shot') { this.rings.add([p[0], p[1] - R, p[2]], { color: c, r: 0.6 + e.p * 0.9, life: 0.45 }); this.bursts.add(p, T, { n: 8 + e.p * 16, color: c, speed: 1.5 + e.p * 2, up: 1.4, size: 0.09 }); b.squash(0.5 + e.p * 0.5); if (b.i === this.balls[this.me]?.i) this.cam.shake = Math.max(this.cam.shake, e.p * 0.12); }
@@ -345,7 +349,7 @@ export class View {
     if (e.k === 'portal') { const k = C.portals[e.i], pc = this.world.spec.style.colors?.portal || ['#7ff6ff', '#8a5cff']; for (const [at, y, q] of [[k.a, k.ya, pc[0]], [k.b, k.yb, pc[1]]]) { this.rings.add([at[0], y, at[1]], { color: q, r: 1.8, life: 0.6, fill: 1 }); this.bursts.add([at[0], y + 0.3, at[1]], T, { n: 34, color: q, speed: 2, up: 4.5, size: 0.13, life: 0.9 }); } b.trail.clear(); }
     if (e.k === 'pad' || e.k === 'release') { this.rings.add([p[0], p[1] - R, p[2]], { color: c, r: 1.4, life: 0.5, fill: 0.6 }); this.bursts.add(p, T, { n: 30, color: '#ffffff', color2: c, speed: 2.4, up: 3, size: 0.16 }); if (e.k === 'release') this.cam.shake = Math.max(this.cam.shake, 0.16); }
     if (e.k === 'switch') { const s = C.switches[e.i]; if (e.on) st.flags = { ...st.flags, [s.flag]: this.clock }; else { const f = { ...st.flags }; delete f[s.flag]; st.flags = f; } this.rings.add(ground(s.x, s.z), { color: '#9ff', r: 2.2, life: 0.8, fill: 0.8 }); }
-    if (e.k === 'card') { if (e.id === 'hantu') b.ghost(true); if (e.id === 'berat') b.heavy = true; const own = b; this.rings.add([own.x, own.y - R, own.z], { color: c, r: 1.6, life: 0.7, fill: 0.7 }); if (e.id === 'tukar') { const q = this.balls[e.to]; this.rings.add([q.x, q.y - R, q.z], { color: COLORS[q.i], r: 1.6, life: 0.7, fill: 0.7 }); } if (e.id === 'tembok' || e.id === 'es') st.extras = [...st.extras, { type: e.id, x: e.x, z: e.z, r: 1.9, a: this.wallAngle(e.x, e.z), until: st.round + 1 }]; }
+    if (e.k === 'card') { if (e.id === 'hantu') b.ghost(true); if (e.id === 'berat') b.heavy = true; const own = b; this.rings.add([own.x, own.y - R, own.z], { color: c, r: 1.6, life: 0.7, fill: 0.7 }); if (e.id === 'tukar' && !e.fail) { const q = this.balls[e.to]; this.rings.add([q.x, q.y - R, q.z], { color: COLORS[q.i], r: 1.6, life: 0.7, fill: 0.7 }); } if (e.id === 'tembok' || e.id === 'es') st.extras = [...st.extras, { type: e.id, x: e.x, z: e.z, r: 1.9, a: this.wallAngle(e.x, e.z), until: st.round + 1 }]; }
     this.world.spec.onEvent?.(e, this);
     this.hole.deco.onEvent?.(e, this);
     this.onEvent(e.k, e, r);
@@ -373,6 +377,9 @@ export class View {
     // The own ball at the moment of its shot, when a moving floor or the wind takes it away before that
     this.echo = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 16), ghostMat()); this.echo.material.uniforms.uK.value = 1; this.echo.renderOrder = 967; this.echo.visible = false;
     this.live.add(this.dots, this.arrow, this.spot, this.echo);
+    // Links between two balls, for the Rantai card
+    this.links = new THREE.InstancedMesh(new THREE.TorusGeometry(0.1, 0.034, 6, 12), mat({ color: '#c9d2dc', metalness: 0.9, roughness: 0.3, emissive: '#51606e', emissiveIntensity: 0.6 }), 60); this.links.castShadow = true; this.links.frustumCulled = false; this.links.count = 0; this.live.add(this.links);
+    this.chain = []; // pairs of ball indexes
     // One arrow for each color, with a dark edge. The reveal shows them.
     const edge = fxMat({ fog: false, depthTest: false, frag: 'col = vec3(0.03, 0.01, 0.05); alpha = 0.72;' });
     this.aims = COLORS.map((c) => {
@@ -540,8 +547,8 @@ export class View {
 
   /** o: { plan: cardPlan(), shots, card: seconds for each card, time: function that returns the seconds since the start, onCard, onEffect, onAims } */
   reveal(o) {
-    this.showAim(null); this.showCard(null); this.hold = 0; this.off = {};
-    this.rev = { ...o, seen: 0, done: 0, focus: null }; this.setMode('over');
+    this.showAim(null); this.showCard(null); this.hold = 0; this.off = {}; this.chain = [];
+    this.rev = { ...o, seen: 0, done: 0, focus: null, turn: {} }; this.setMode('over');
   }
 
   stepReveal() {
@@ -553,7 +560,7 @@ export class View {
     if (c) {
       if (V.seen <= k) { V.seen = k + 1; this.hidePulls(); V.focus = { ...this.cardView(c), stiff: 5 }; V.onCard?.(c); }
       const u = (t - k * V.card) / V.card, at = 0.4; // the camera arrives first
-      if (c.id === 'tukar') { const e = ease(clamp((u - at + 0.1) / 0.4, 0, 1)), a = this.st.balls[c.b], b = this.st.balls[c.to]; if (V.done === k) for (const [i, p, q, h] of [[c.b, a, b, 2.1], [c.to, b, a, 1.2]]) this.off[i] = [(q.x - p.x) * e, (q.y - p.y) * e + Math.sin(e * Math.PI) * h, (q.z - p.z) * e]; if (u >= 0.72 && V.done === k) { this.off = {}; this.cardOn(c); V.done++; } } else if (u >= at && V.done === k) { this.cardOn(c); V.done++; }
+      if (c.id === 'tukar' && !c.fail) { const e = ease(clamp((u - at + 0.1) / 0.4, 0, 1)), a = this.st.balls[c.b], b = this.st.balls[c.to]; if (V.done === k) for (const [i, p, q, h] of [[c.b, a, b, 2.1], [c.to, b, a, 1.2]]) this.off[i] = [(q.x - p.x) * e, (q.y - p.y) * e + Math.sin(e * Math.PI) * h, (q.z - p.z) * e]; if (u >= 0.72 && V.done === k) { this.off = {}; this.cardOn(c); V.done++; } } else if (u >= at && V.done === k) { this.cardOn(c); V.done++; }
       if (c.id === 'lompat' && u > at) this.off[c.b] = [0, Math.abs(Math.sin((u - at) * Math.PI * 4)) * 0.6 * (1.15 - u), 0];
       if (c.id === 'berat' && u < at + 0.12) this.off[c.b] = [0, u < at ? 1.5 * ease(clamp(u / at, 0, 1)) : 1.5 * (1 - (u - at) / 0.12) ** 2, 0];
       if (c.id === 'berat' && u >= at + 0.12 && !c.thud) { c.thud = true; const b = this.balls[c.b]; b.squash(1); this.rings.add([b.x, b.y - R, b.z], { color: '#ffffff', r: 2.2, life: 0.6, fill: 0.8 }); this.cam.shake = 0.35; V.onEffect?.(c); }
@@ -567,7 +574,8 @@ export class View {
     V.focus = { pts: [...this.inPlay(), ...list.map(({ s, i }) => at(i, L(s) * 1.45 + 0.5, s.a))], pitch: HIGH, bottom: -0.5, top: 0.5, side: 0.8, stiff: 3.4 };
     const g = ease(clamp((t - V.t0 - 0.35) / 0.5, 0, 1));
     this.aims.forEach((m) => { m.visible = false; });
-    for (const { s, i } of list) { const m = this.aims[this.balls[i].i], p = at(i, 0.62, s.a); m.visible = g > 0.01; m.position.set(p.x, p.y - R + 0.1, p.z); m.rotation.y = Math.PI / 2 - s.a; m.scale.set(1.25, 1, L(s) * g); }
+    for (const { s, i } of list) { const w = ease(clamp((t - V.t0 - 0.9) / 0.7, 0, 1)), a = s.a + (V.turn[i] || 0) * w + (V.turn[i] ? Math.sin(t * 13) * 0.3 * (1 - w) : 0), m = this.aims[this.balls[i].i], p = at(i, 0.62, a); // Pusing turns the aim
+      m.visible = g > 0.01; m.position.set(p.x, p.y - R + 0.1, p.z); m.rotation.y = Math.PI / 2 - a; m.scale.set(1.25, 1, L(s) * g); }
   }
   hidePulls() { this.props?.forEach((p) => { if (p.userData.pull) p.visible = false; }); }
 
@@ -575,7 +583,7 @@ export class View {
   cardView(c) {
     const b = this.st.balls[c.b], C = this.hole.C, p = (q) => ({ x: q.x, y: q.y ?? C.top(q.x, q.z) + R, z: q.z });
     if (c.x !== undefined) return { pts: [p({ x: c.x, z: c.z })], pitch: 0.72, min: 9 };
-    if (c.id === 'tukar') return { pts: [p(b), p(this.st.balls[c.to])], pitch: 0.8, min: 9, side: 0.6 };
+    if (c.to !== undefined) return { pts: [p(b), p(this.st.balls[c.to])], pitch: 0.8, min: 9, side: 0.6 };
     if (c.id === 'magnet') return { pts: [p(b), { x: C.cup.x, y: C.cup.y, z: C.cup.z }], pitch: 0.85, min: 9, side: 0.7 };
     return { pts: [p(b)], pitch: 0.55, min: 5.6 };
   }
@@ -583,7 +591,9 @@ export class View {
   // A card takes effect on the picture. quiet: without effects.
   cardOn(c, quiet = false) {
     const V = this.rev, st = this.st, b = this.balls[c.b], T = this.time, col = COLORS[b?.i ?? 5], y = c.x === undefined ? 0 : this.hole.C.top(c.x, c.z);
-    if (c.id === 'tukar') { const at = (q, p) => ({ ...q, x: p.x, y: p.y, z: p.z }), A = st.balls[c.b], B = st.balls[c.to]; this.st = { ...st, balls: st.balls.map((q, i) => (i === c.b ? at(q, B) : i === c.to ? at(q, A) : q)) }; }
+    if (c.id === 'rantai' && !c.fail) this.chain.push([c.b, c.to]);
+    if (c.id === 'pusing') V.turn[c.hit] = (V.turn[c.hit] || 0) + c.turn;
+    if (c.id === 'tukar' && !c.fail) { const at = (q, p) => ({ ...q, x: p.x, y: p.y, z: p.z }), A = st.balls[c.b], B = st.balls[c.to]; this.st = { ...st, balls: st.balls.map((q, i) => (i === c.b ? at(q, B) : i === c.to ? at(q, A) : q)) }; }
     if (c.extra) this.st = { ...st, extras: [...st.extras, c.extra] };
     if (c.id === 'hantu') b.ghost(true);
     if (c.id === 'berat') b.heavy = true;
@@ -591,7 +601,7 @@ export class View {
     if (c.id === 'magnet' && !quiet) { const p = this.st.balls[c.b], C = this.hole.C.cup, m = pullLine({ x: p.x, y: p.y - R + 0.12, z: p.z }, { x: C.x, y: C.y + 0.12, z: C.z }); m.userData.pull = true; (this.props ||= []).push(m); this.live.add(m); }
     if (quiet || c.id === 'berat') return;
     V.onEffect?.(c);
-    const q = c.x !== undefined ? [c.x, y, c.z] : [b.x, b.y - R, b.z];
+    const on = c.id === 'pusing' ? this.balls[c.hit] : b, q = c.x !== undefined ? [c.x, y, c.z] : [on.x, on.y - R, on.z];
     this.rings.add(q, { color: col, r: c.id === 'es' ? 2.6 : c.id === 'tembok' ? 2 : 1.7, life: 0.7, fill: 0.7 });
     this.bursts.add([q[0], q[1] + 0.3, q[2]], T, { n: 34, color: { es: '#bff0ff', tembok: '#e8b080', bom: '#ffb347' }[c.id] || col, color2: '#ffffff', speed: 2, up: 3, size: 0.15, life: 0.8 });
     if (c.id === 'tembok') { this.debris.add(q, 10, '#d8693a', T); this.cam.shake = 0.3; }
@@ -640,6 +650,7 @@ export class View {
     this.rings.update(dt); this.debris.update(this.time);
     if (this.cardKit?.[0].visible) this.cardKit[0].userData.update(this.time);
     const own = this.balls[this.me], at = own && this.arrow.visible && this.later && this.aimStart; this.echo.visible = Boolean(at) && Math.hypot(at[0] - own.x, at[2] - own.z) > 0.15; if (this.echo.visible) { this.echo.position.set(...at); this.echo.material.uniforms.uC.value.set(COLORS[own.i]); }
+    this.drawChain();
     this.world.marks?.render();
     this.world.sky.position.copy(this.camera.position);
     if (this.arrow.visible && this.aim) {
@@ -649,6 +660,18 @@ export class View {
     this.flash = Math.max(0, (this.flash || 0) - dt * 1.6); this.post.final.uniforms.flash.value = this.reduced ? 0 : this.flash;
     this.renderer.info.reset();
     this.post.render(this.scene, this.camera, this.time);
+  }
+
+  drawChain() {
+    let k = 0;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    for (const [i, j] of this.chain) {
+      const a = this.balls[i], b = this.balls[j];
+      if (!a?.on || !b?.on || a.gone || b.gone) continue;
+      const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), n = Math.min(30, Math.ceil(len / 0.17)), yaw = Math.atan2(b.x - a.x, b.z - a.z), sag = Math.min(0.12, 0.6 / (len + 1));
+      for (let s = 1; s < n && k < 60; s++) { const u = s / n; q.setFromEuler(e.set(s % 2 ? Math.PI / 2 : 0, yaw + Math.PI / 2, 0, 'YXZ')); this.links.setMatrixAt(k++, m.compose(new THREE.Vector3(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u - Math.sin(u * Math.PI) * sag, a.z + (b.z - a.z) * u), q, new THREE.Vector3(1, 1.35, 1))); }
+    }
+    this.links.count = k; this.links.instanceMatrix.needsUpdate = true;
   }
 
   // Screen position in CSS pixels

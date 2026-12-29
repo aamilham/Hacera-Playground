@@ -187,6 +187,21 @@ test('cards: every card changes the round, in the documented order', () => {
   assert.deepEqual(order.replay.events.filter((e) => e.k === 'card').map((e) => e.id), ['tukar', 'es', 'lompat']);
 });
 
+test('cards against a rival: Pusing, Rantai, Kentut, Copet, and Cermin that sends them back', () => {
+  const h = make(), go = (places, shots) => run(h, places, shots), two = [[0, 0], [3, 0]], cards = (r) => r.replay.events.filter((e) => e.k === 'card');
+  const c = (id, to, o = {}) => ({ card: { id, ...(to === undefined ? {} : { to }), ...o } });
+  const dizzy = go(two, [shot(UP, 0.5, c('pusing', 1)), shot(UP, 0.5)]); assert.ok(Math.abs(dizzy.st.balls[1].x - 3) > 1.5 && Math.abs(dizzy.st.balls[0].x) < 0.1);
+  const back = go(two, [shot(UP, 0.5, c('pusing', 1)), shot(UP, 0.5, c('cermin'))]); assert.ok(Math.abs(back.st.balls[0].x) > 1.5 && Math.abs(back.st.balls[1].x - 3) < 0.1);
+  assert.deepEqual(cards(back).map((e) => [e.id, e.back]), [['cermin', undefined], ['pusing', 1]]);
+  const bomb = go([[0, 0], [3, 5]], [shot(UP, 0.1, c('bom', undefined, { x: 3, z: 4 })), shot(UP, 0.1, c('cermin'))]); assert.ok(Math.hypot(bomb.st.balls[0].x, bomb.st.balls[0].z) > 2 && Math.abs(bomb.st.balls[1].x - 3) < 0.1);
+  for (const id of ['tukar', 'rantai']) { const r = go([[0, 0], [3, 5]], [shot(UP, 0.04, c(id, 1)), shot(UP, 0.6, c('cermin'))]); assert.ok(r.st.balls[0].z < 1, `${id} does nothing`); assert.equal(cards(r)[1].fail, 1); }
+  const free = go([[0, 0], [2, 0]], [shot(UP, 0.04), shot(UP, 0.8)]), rope = go([[0, 0], [2, 0]], [shot(UP, 0.04, c('rantai', 1)), shot(UP, 0.8)]);
+  assert.ok(rope.st.balls[0].z > 4 && rope.st.balls[1].z < free.st.balls[1].z - 4, 'both balls feel the rope');
+  const gas = go([[0, 0], [1, -0.8], [0, 1.6]], [shot(UP, 0.6, c('kentut')), null, null]), calm = go([[0, 0], [1, -0.8], [0, 1.6]], [shot(UP, 0.6), null, null]);
+  assert.ok(gas.st.balls[1].x > 3 && Math.abs(calm.st.balls[1].x - 1) < 0.01 && gas.st.balls[2].z > calm.st.balls[2].z + 1);
+  assert.deepEqual(go([[0, 0], [0, 4], [3, 8]], [shot(UP, 0.9, c('copet')), null, null]).gains[0].steals, [1]);
+});
+
 test('the card list of the reveal matches the simulation', () => {
   const h = make(), st = at(h, [0, 0], [3, 3], [-3, 3], [2, 9]);
   const shots = [shot(UP, 0.1, { card: { id: 'es', x: 0, z: 60 } }), shot(UP, 0.1, { card: { id: 'tukar', to: 0 } }), shot(UP, 0.1, { card: { id: 'tembok', x: 1, z: 6 } }), shot(UP, 0.1, { card: { id: 'tukar', to: 9 } })];

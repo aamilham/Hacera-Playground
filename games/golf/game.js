@@ -116,7 +116,7 @@ function enterPhase() {
 }
 
 // Every player sees the same: each card and its owner, then all aims and a countdown.
-const CARD_SOUND = { tukar: 'portal', tembok: 'strike', es: 'crack', bom: 'land', hantu: 'portal', berat: 'strike', magnet: 'carry', lompat: 'bounce' };
+const CARD_SOUND = { tukar: 'portal', tembok: 'strike', es: 'crack', bom: 'land', hantu: 'portal', berat: 'strike', magnet: 'carry', lompat: 'bounce', pusing: 'dizzy', rantai: 'chain', cermin: 'first', copet: 'coin', kentut: 'gas' };
 function reveal() {
   const r = room, plan = cardPlan(hole(), r.st, r.shots), T = revealTimes(plan.length), name = (i) => (i === r.you ? 'Kamu' : r.players[i].name);
   aim = null; placing = null;
@@ -124,9 +124,9 @@ function reveal() {
     plan, shots: r.shots, card: T.card, time: () => T.total - left() / 1000,
     onCard(c) {
       clearTimeout(bannerTimer); sound.sfx('card');
-      $('banner').innerHTML = `<div class="play"><span>${ball(r.players[c.b].color)}${esc(name(c.b))} pakai</span><b class="k-${c.id}">${icon(c.id)}${CARDS[c.id].name}</b>${c.id === 'tukar' ? `<span>dengan ${ball(r.players[c.to].color)}${esc(name(c.to))}</span>` : ''}</div>`;
+      $('banner').innerHTML = `<div class="play"><span>${ball(r.players[c.b].color)}${esc(name(c.b))} pakai</span><b class="k-${c.id}">${icon(c.id)}${CARDS[c.id].name}</b>${c.to === undefined ? '' : `<span>${c.id === 'pusing' ? 'ke' : 'dengan'} ${ball(r.players[c.to].color)}${esc(name(c.to))}</span>`}${c.back ? '<em>Cermin! Berbalik!</em>' : c.fail ? '<em>Cermin! Gagal!</em>' : ''}</div>`;
     },
-    onEffect(c) { sound.sfx(CARD_SOUND[c.id], 9); buzz(c.b === r.you ? 30 : 12); },
+    onEffect(c) { sound.sfx(c.fail ? 'crack' : CARD_SOUND[c.id], 9); buzz(c.b === r.you ? 30 : 12); },
     onAims() {
       $('banner').innerHTML = '';
       $('aims').innerHTML = r.players.map((p, i) => { const s = r.shots[i]; return r.st.balls[i].done ? '' : `<li class="${i === r.you ? 'me' : ''}${s ? '' : ' none'}">${ball(p.color)}<b>${esc(name(i))}</b>${s ? `<em>${Math.round(s.p * 100)}%</em><i style="--p:${s.p.toFixed(2)}"></i><small>${s.d ? `+${num(s.d)} d` : ''}</small>` : '<small>Tidak menembak</small>'}</li>`; }).join('');
@@ -176,6 +176,8 @@ function onView(k, e) {
   if (!cine && (k === 'fall' || k === 'splash')) { fell = e.b; setTimeout(() => { if (fell === e.b) botSays(e.b, 'fall'); }); } // a knock comes right after the fall
   if (k === 'coin' && !cine) pop(b, '+1 koin', 'gold');
   if (k === 'card' && !cine) pop(b, CARDS[e.id].name, '');
+  if (k === 'steal') { sound.sfx('coin'); if (!cine) { pop(b, 'Copet! +1 koin', 'gold'); if (e.on === room.you && me().coins > 0) pop(view.balls[e.on], '-1 koin', 'red'); } }
+  if (k === 'snap' && !cine) { sound.sfx('chain'); pop(b?.on ? b : view.balls[e.c], 'Rantai putus!', ''); }
   if (k === 'shot' && e.hop && !cine) pop(b, 'Lompat!', '');
   if (k === 'break' && e.id === 'tembok' && !cine) pop({ x: e.x, y: view.hole.C.top(e.x, e.z), z: e.z }, 'Tembok hancur!', 'red');
   if ((k === 'fall' || k === 'splash') && mine && !cine) banner(k === 'fall' ? 'Jatuh!' : 'Tercebur!', 'Kembali ke tempat terakhir', 'bad', 1200);
@@ -342,7 +344,7 @@ $('hand').onclick = (e) => {
   if (kind === 'self') { hint(`${CARDS[id].name}: ${CARDS[id].text}`); return setAim({ a: 0, p: 0, d: 0, ...aim, slot, card: { id } }); }
   // A card with a place opens the view of the whole hole. A second tap on it moves the card again.
   placing = { slot, id, ...(kind === 'spot' ? old || firstSpot(id) : {}) }; $('turn').value = 0;
-  hint(kind === 'rival' ? 'Tukar tempat dengan siapa?' : id === 'tembok' ? 'Geser, ketuk, atau putar temboknya' : 'Geser atau ketuk tempatnya');
+  hint(kind === 'rival' ? { tukar: 'Tukar tempat dengan siapa?', pusing: 'Siapa yang mau dibikin pusing?', rantai: 'Mau dirantai dengan siapa?' }[id] : id === 'tembok' ? 'Geser, ketuk, atau putar temboknya' : 'Geser atau ketuk tempatnya');
   $('banner').innerHTML = '';
   showCard(); const at = view.balls.filter((b) => b.on).map(({ x, y, z }) => ({ x, y, z }));
   view.openMap(kind === 'rival' ? at : [{ x: placing.x, y: view.hole.C.top(placing.x, placing.z), z: placing.z }, at[view.balls.filter((b) => b.on).indexOf(view.balls[room.you])]]); drawHud();
@@ -359,11 +361,11 @@ function firstSpot(id) {
 let own = ''; // id of the card that the picture shows
 function showCard() {
   const c = placing ? (placing.x === undefined ? null : placing) : aim?.card, [e] = cardPlan(hole(), room.st, room.players.map((_, i) => (i === room.you && c ? { card: c } : null)));
-  const st = structuredClone(room.st), swap = e?.to !== undefined;
+  const st = structuredClone(room.st), swap = e?.id === 'tukar';
   if (swap) { const p = st.balls[e.b], q = st.balls[e.to]; for (const k of ['x', 'y', 'z']) [p[k], q[k]] = [q[k], p[k]]; }
   if (e?.extra) st.extras.push({ ...e.extra, mine: true });
   if (swap !== (own === 'tukar')) view.setState(st); else view.setExtras(st.extras);
-  own = e?.id || ''; view.showCard(e, Boolean(placing));
+  own = e?.id || ''; view.chain = own === 'rantai' ? [[e.b, e.to]] : []; view.showCard(e, Boolean(placing));
   return e;
 }
 
@@ -378,10 +380,11 @@ function dropCard() {
 
 function takeCard(to) {
   const { slot, id, x, z, a } = placing, card = to !== undefined ? { id, to } : a === undefined ? { id, x, z } : { id, x, z, a };
+  const swap = id === 'tukar';
   placing = null; sound.sfx('card'); buzz(12);
-  aim = { a: 0, d: 0, ...aim, p: to !== undefined ? 0 : aim?.p || 0, slot, card };
-  showCard(); toAim(to === undefined); setAim(aim);
-  hint(aim.p ? '' : to !== undefined ? 'Kamu sudah di tempat baru. Sekarang bidik.' : 'Kartu siap. Sekarang bidik bolamu.');
+  aim = { a: 0, d: 0, ...aim, p: swap ? 0 : aim?.p || 0, slot, card };
+  showCard(); toAim(!swap); setAim(aim);
+  hint(aim.p ? '' : swap ? 'Kamu sudah di tempat baru. Sekarang bidik.' : 'Kartu siap. Sekarang bidik bolamu.');
 }
 
 function moveCard(x, z) {

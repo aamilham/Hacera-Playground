@@ -153,6 +153,16 @@ test('used cards leave the hand, and only owned cards work', () => {
   assert.equal(x.outs.at(-1).replay.events.filter((e) => e.k === 'card').length, 1);
 });
 
+test('Copet: the thief gets a coin, and the victim never goes below zero', () => {
+  for (const [had, left] of [[2, 1], [0, 0]]) {
+    const x = aiming(), [a, b] = x.room.players, st = x.room.st; a.cards = ['copet']; a.coins = 0; b.coins = had;
+    Object.assign(st.balls[0], { x: 0, z: 0 }); Object.assign(st.balls[1], { x: 0, z: 1.2 });
+    x.shoot('a', { a: Math.PI / 2, p: 0.5, d: 0, card: { id: 'copet' } }); x.shoot('b', { a: Math.PI / 2, p: 0.04, d: 3 }); x.until('roll');
+    const got = x.outs.at(-1).replay.events.filter((e) => e.k === 'coin'), own = got.filter((e) => e.b === 0).length;
+    assert.equal(a.coins, 1 + own); assert.equal(b.coins, left + got.length - own);
+  }
+});
+
 test('shop: buy with coins, hand limit, and price check', () => {
   const x = aiming();
   x.until('shop');

@@ -231,6 +231,8 @@ function apply(room, res) {
     p.score += g.points; p.holes[room.holeNo] += g.points; p.coins += g.coins;
     p.stats.knocks += g.knocks; p.stats.coins += g.coins;
     if (g.sunk && room.st.round === 1) p.stats.aces += 1;
+    // Copet: the thief always gets the coin. The victim loses one only when it has one.
+    for (const v of g.steals || []) { const q = room.players[v]; p.coins += 1; p.stats.coins += 1; if (q.coins > 0) q.coins -= 1; }
   });
 }
 
