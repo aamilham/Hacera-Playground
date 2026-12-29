@@ -7,12 +7,11 @@
 - Online play: golf branches in `worker/src/index.js`, tested with 3 browser sessions against `wrangler dev`
 - World 2 Gunung Api: 3 holes, event, music. It uses only its own folder, plus two new shared effects (flames, falling strikes)
 - World 3 Pasar Malam, world 4 Laut Dalam, world 5 Kutub Beku, world 6 Hutan Jamur: 3 holes, event, and music each. Every world uses only its own folder.
+- World 7 Ladang Sawit, world 8 Stasiun Antariksa, world 9 Pabrik Robot, world 10 Kota Permen, world 11 Makam Pasir: 3 holes, event, and music each
+- Quick reactions (`emotes.js`) and the cards Pusing, Rantai, Cermin, Copet, and Kentut
 - Tests: `tests/golf-engine.test.js`, `tests/golf-courses.test.js`, `tests/golf-room.test.js`
 - Home page card, cover, README entry
 - Checked in Chrome: lost graphics context, hidden tab, old Worker message, failed download and retry, reduced motion, network log, memory over repeated world builds, sound level
-
-## Not built
-Worlds 7 to 10 (Stasiun Antariksa, Pabrik Robot, Kota Permen, Makam Pasir). The owner of the repo reduced the scope to 6 worlds. The engine already has the shared features that they need: low gravity, belts that reverse on a flag, magnets, bouncy walls, rising liquid, deep sand, and rotating rooms. The README explains how to add a world.
 
 ## Phases
 Room status: `lobby`, `playing`, `over`. Phases while playing: `loading`, `intro`, `aim`, `reveal`, `roll`, `event`, `result`, `shop`.
@@ -22,7 +21,10 @@ Room status: `lobby`, `playing`, `over`. Phases while playing: `loading`, `intro
 
 ## Decisions
 - Seven bots with their own styles (`BOTS` in `bots.js`). A style changes only what a bot likes and how much it misses. The room picks bots at random. A bot that plays for a person has the normal style.
-- Bot balance, 161 quick matches of 4 random bots: Messi wins 40%, the others 16% to 26%.
+- Bot balance, 124 quick matches of 4 random bots with 13 cards: Messi wins 40%, the others 19% to 25%.
+- Reactions are a fixed list, so nobody can type. The room checks and forwards them and saves nothing. A player can send 4 in 6 s. Bot reactions come from each client with the same random numbers.
+- `cardPlan` also resolves Cermin: Pusing and Bom go back to their owner (`back`), Tukar and Rantai do nothing (`fail`).
+- `long` on a hole gives extra seconds before a roll ends (Bukit Plinko). `look` sets the first aim view when the way to the hole hides the main attraction.
 - Aim time is 20 s (`AIM_TIME` in `engine.js`). It was 15 s. Placing a card on the map needs more time.
 - Es, Tembok, and Bom can be placed anywhere on the hole. A wall takes an angle from the player and cannot cover the hole (`beside` in `engine.js`).
 - While a player aims, the picture shows the own card: the wall, the ice, the bomb, or the swapped balls. The server state does not change until the roll.

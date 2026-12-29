@@ -44,7 +44,7 @@ const TOP = 2.2, FOOT = 19.2, GT = 22; // slope from z TOP to FOOT, end of the g
 const pins = [0, 1, 2, 3, 4, 5].flatMap((r) => (r % 2 ? [-3.6, -1.2, 1.2, 3.6] : [-4.8, -2.4, 0, 2.4, 4.8]).map((x) => post(x, TOP + 3 + r * 2.4, 0.32, PIN)));
 const plinko = {
   name: 'Bukit Plinko', par: 3, liquid: PARIT, long: 4,
-  spawn: [0, 0, UP], cup: [0, 28.6],
+  spawn: [0, 0, UP], cup: [0, 28.6], look: [UP, 0.92],
   floors: [
     pad(-4.6, -2.8, 4.6, TOP, 6, 0.9),
     lane([0, TOP, 6], [0, FOOT, 0.45], 12, licin), lane([0, FOOT, 0.45], [0, GT, 0], 12, { surf: 'wet' }),

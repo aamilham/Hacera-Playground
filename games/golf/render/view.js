@@ -447,6 +447,7 @@ export class View {
     if (mode === 'aim' && !o.keep) {
       const b = this.st.balls[this.me] || this.st.balls[0], p = navPath(this.hole.C.hole, this.st, b.x, b.z, b.y - R), q = p[Math.min(9, p.length - 1)] || this.hole.C.cup;
       this.user = { yaw: Math.atan2(q.z - b.z, q.x - b.x), pitch: 0.5, zoom: this.user.zoom || 1 };
+      const { look, spawn } = this.hole.C.hole; if (look && Math.hypot(b.x - spawn[0], b.z - spawn[1]) < 1.5) [this.user.yaw, this.user.pitch] = look;
       if (o.snap) this.snap = true;
     }
   }

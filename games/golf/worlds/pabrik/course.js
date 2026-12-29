@@ -48,7 +48,7 @@ const jalur = {
 
 const mesinTekan = {
   name: 'Barisan Piston', par: 3, liquid: AIR,
-  spawn: [0, 0, UP], cup: [-1, 24.8],
+  spawn: [0, 0, UP], cup: [-1, 24.8], look: [UP, 0.5],
   floors: [
     rect(-3, -2, 3, 4, 0, pelat),
     rect(-2.9, 4, 2.9, 14, 0, pelat),

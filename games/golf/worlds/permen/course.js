@@ -90,7 +90,7 @@ const F = 'cokelat', APUNG = 0.72;
 const wafer = (a, b, w = 2.6) => lane([...a, APUNG], [...b, APUNG], w, { when: F, kind: 'wafer', surf: 'wood', jalur: [...a, 0, Math.atan2(b[1] - a[1], b[0] - a[0])] });
 const banjir = {
   name: 'Banjir Cokelat', par: 4, liquid: { ...SUNGAI, rise: { to: 0.42, dur: 3.2, when: F } },
-  spawn: [-0.3, 0, UP], cup: [1.9, 26],
+  spawn: [-0.3, 0, UP], cup: [1.9, 26], look: [UP, 0.45],
   floors: [
     kue(-3.5, -2.2, 3.1, 5.2, 1.2),
     // Safe: the slide to the low tier. The flood covers its lower half and the low tier.
