@@ -38,6 +38,10 @@
     <button id="mapBtn" class="round-btn" type="button" aria-label="Lihat seluruh lubang" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
   </div>
 
+  <div id="says" aria-live="polite"></div>
+  <button id="reactBtn" class="round-btn" type="button" aria-label="Reaksi" aria-expanded="false" hidden>😜</button>
+  <div id="tray" role="group" aria-label="Reaksi cepat" hidden></div>
+
   <section id="home" class="screen">
     <a class="back" href="/">← Hacera Playground</a>
     <div class="hero">
@@ -88,6 +92,7 @@
   <dialog id="settings"><h2>Pengaturan</h2>
     <button id="soundBtn" class="row" type="button"></button>
     <div class="row"><span>Kualitas gambar</span><select id="quality" aria-label="Kualitas gambar"><option value="auto">Otomatis</option><option value="high">Tinggi</option><option value="medium">Sedang</option><option value="low">Rendah</option></select></div>
+    <button id="reactMute" class="row" type="button"></button>
     <button id="helpBtn" class="row" type="button">Cara main</button>
     <button id="leaveBtn" class="row danger" type="button">Keluar dari permainan</button>
     <button id="closeSettings" class="big" type="button">Tutup</button>

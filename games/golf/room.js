@@ -2,6 +2,7 @@
 // The Cloudflare Worker runs it for online play. solo-worker.js runs it for solo play.
 import { AIM_TIME, CARDS, MAX_ROUNDS, cardPlan, cleanShot, newHole, playTime, revealTimes, rng, simulate, startEvent } from './engine.js';
 import { BOTS, botShop, botShot, styleOf } from './bots.js';
+import { reactText } from './emotes.js';
 import { WORLDS } from './worlds/index.js';
 
 export const MIN_PLAYERS = 2;
@@ -159,6 +160,16 @@ export function actGolf(room, id, data, now) {
     }
     default: return fail('Aksi tidak dikenal.');
   }
+}
+
+/** A quick reaction. It is only forwarded and never changes the game. Returns null when it is not valid or comes too fast. */
+export function reactGolf(room, id, data, now) {
+  const by = room.players.findIndex((q) => q.id === id && human(q)), p = room.players[by], text = reactText(data?.id), to = num(data?.to), aimed = text && data.id[0] === 't';
+  if (!p || !text || (aimed && (!room.players[to] || to === by))) return null;
+  p.mood = (p.mood || []).filter((t) => now - t < 6000);
+  if (p.mood.length >= 4) return null;
+  p.mood.push(now);
+  return { type: 'react', by, id: data.id, n: Math.floor(now), ...(aimed ? { to } : {}) };
 }
 
 function toLobby(room) {

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOTS, styleOf } from '../games/golf/bots.js';
+import { botReact } from '../games/golf/emotes.js';
 import { CARDS, revealTimes } from '../games/golf/engine.js';
-import { TIME, actGolf, createGolfRoom, joinGolf, leaveGolf, nextDeadline, registerCourse, tick, viewFor } from '../games/golf/room.js';
+import { TIME, actGolf, createGolfRoom, joinGolf, leaveGolf, nextDeadline, reactGolf, registerCourse, tick, viewFor } from '../games/golf/room.js';
 import { COURSES } from '../games/golf/worlds/all-courses.js';
 
 COURSES.forEach(registerCourse);
@@ -196,6 +197,19 @@ test('a short disconnect keeps a locked shot', () => {
   assert.equal(x.see('a').me.shot.p, 0.12);
   x.shoot('b'); x.next();
   assert.equal(x.outs.at(-1).replay.events.find((e) => e.k === 'shot' && e.b === 0).p, 0.12);
+});
+
+test('reactions: only the fixed list, a target for throws, a speed limit, and no change of the game', () => {
+  const room = createGolfRoom('EMOT', 1); joinGolf(room, 'a', 'Ani', 0); joinGolf(room, 'b', 'Budi', 0);
+  const view = JSON.stringify(viewFor(room, 'b', 0));
+  for (const bad of [{}, { id: 's9' }, { id: 'elength' }, { id: '<b>' }, { id: 7 }, { id: 't0' }, { id: 't0', to: 0 }, { id: 't0', to: 5 }, { id: 't0', to: 'x' }]) assert.equal(reactGolf(room, 'a', bad, 1), null, JSON.stringify(bad));
+  assert.equal(reactGolf(room, 'stranger', { id: 'e0' }, 1), null);
+  assert.deepEqual(reactGolf(room, 'a', { id: 't1', to: 1 }, 10), { type: 'react', by: 0, id: 't1', n: 10, to: 1 });
+  for (const t of [20, 30, 40]) assert.ok(reactGolf(room, 'a', { id: 'e0' }, t));
+  assert.equal(reactGolf(room, 'a', { id: 'e0' }, 50), null);
+  assert.ok(reactGolf(room, 'b', { id: 'e0' }, 50) && reactGolf(room, 'a', { id: 'e0' }, 6020));
+  assert.equal(JSON.stringify(viewFor(room, 'b', 0)), view);
+  for (const b of BOTS) for (const why of ['sink', 'fall', 'knock', 'hit', 'thrown', 'wait']) assert.ok(botReact(b.name, why, () => 0.3, why === 'sink' ? undefined : 2)?.text, `${b.name} ${why}`);
 });
 
 test('malformed messages never throw and never change the room', () => {
