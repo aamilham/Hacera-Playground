@@ -1,7 +1,7 @@
 // Quick reactions. The list is fixed, so nobody can type. The room only checks and forwards them.
 // Bots react in each client. All clients use the same random numbers, so every player sees the same reactions.
 export const EMOJI = ['😂', '😭', '😡', '🔥', '😎', '🙏'];
-export const SAY = ['Makasih dorongannya', 'Hoki doang!', 'Buruan woy!', 'Yah, jatuh...', 'Nggak sengaja', 'GG'];
+export const SAY = ['full hoki', 'ez', 'gampang', 'uninstall dek', 'skill issue', 'main epep aja'];
 export const THROW = ['🩴', '🍅', '💩', '🌹'];
 
 // id: list letter and index, for example 's2'
