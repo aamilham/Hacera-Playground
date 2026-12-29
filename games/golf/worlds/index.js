@@ -43,7 +43,7 @@ export const WORLDS = [
   },
   {
     id: 'makam', name: 'Makam Pasir', look: 'Makam emas gelap dengan sorotan matahari', tip: 'Tunggu pintu kamar putar sejajar jalur, lalu pukul. Pasir menahan laju bola.',
-    colors: ['#ffb648', '#24140c'], files: { 'batu_c.webp': 128632, 'batu_n.webp': 197422, 'pasir_n.webp': 55886 }, js: 78710
+    colors: ['#ffb648', '#24140c'], files: { 'batu_c.webp': 128632, 'batu_n.webp': 197422, 'pasir_n.webp': 55886 }, js: 78820
   }
 ];
 export const worldById = (id) => WORLDS.find((w) => w.id === id);

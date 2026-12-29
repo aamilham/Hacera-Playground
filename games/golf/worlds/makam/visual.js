@@ -377,6 +377,7 @@ float carve(inout vec3 n, vec3 vp, vec2 p, float deep) {
     const H = (x, z) => { let h = GY + ss(1.4, 6, dist(x, z)) * calm(x, z) * (0.55 + Math.sin(x * 0.31 + z * 0.17 + i) * 0.7 + Math.sin(z * 0.23 - x * 0.13 + i * 2) * 0.6 + Math.sin(x * 0.7 + z * 0.55) * 0.18); for (const [a, c, r, q] of cones) { const d = Math.hypot(x - a, z - c); if (d < r) h = Math.max(h, GY + q * (1 - d / r) + 0.02); } return h; };
     const nx = 72, nz = 110, tg = new THREE.PlaneGeometry(60, 100, nx, nz).rotateX(-Math.PI / 2); tg.translate(0, 0, 12); { const p = tg.attributes.position, uv = tg.attributes.uv; for (let j = 0; j < p.count; j++) { const x = p.getX(j), z = p.getZ(j); p.setY(j, H(x, z)); uv.setXY(j, x * 0.22 + z * 0.05, z * 0.22 - x * 0.05); } tg.computeVertexNormals(); }
     const ground = new THREE.Mesh(tg, desert); ground.receiveShadow = true; g.add(ground);
+    tg.addEventListener('dispose', () => map.dispose()); // only the map of the current hole is in a material
     // Statues
     const kinds = {}; const put = (kind, x, y, z, s, turn, m) => ((kinds[`${kind}${m}${whirl || dist(x, z) > 3.5 ? '-' : '+'}`] ||= []).push([[x, y, z], turn, s]));
     for (const [kind, x, z, s, turn, m] of P.statues) { const y = H(x, z) - 0.15; block(dist(x, z) > 4 ? far : b, stone, [x, y - 1.2, z + 0.3 * s], Math.PI + turn, [2.7 * s, 1.35, 4.3 * s], 0.08); put(kind, x, y + 0.3, z, s, Math.PI + turn, m); }
