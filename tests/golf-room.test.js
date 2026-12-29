@@ -163,6 +163,15 @@ test('Copet: the thief gets a coin, and the victim never goes below zero', () =>
   }
 });
 
+test('Copet: two thieves who hit each other get the same result in every seat', () => {
+  for (const [ca, cb, want] of [[0, 0, [1, 1]], [1, 0, [1, 1]], [0, 1, [1, 1]], [2, 2, [2, 2]]]) {
+    const x = aiming(), [a, b] = x.room.players, st = x.room.st; a.cards = ['copet']; b.cards = ['copet']; a.coins = ca; b.coins = cb;
+    Object.assign(st.balls[0], { x: 0, z: 0 }); Object.assign(st.balls[1], { x: 0, z: 0.8 });
+    x.shoot('a', { a: Math.PI / 2, p: 0.1, d: 0, card: { id: 'copet' } }); x.shoot('b', { a: -Math.PI / 2, p: 0.1, d: 0, card: { id: 'copet' } }); x.until('roll');
+    assert.deepEqual([a.coins, b.coins], want, `${ca} ${cb}`);
+  }
+});
+
 test('shop: buy with coins, hand limit, and price check', () => {
   const x = aiming();
   x.until('shop');

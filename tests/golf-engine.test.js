@@ -194,6 +194,8 @@ test('cards against a rival: Pusing, Rantai, Kentut, Copet, and Cermin that send
   const back = go(two, [shot(UP, 0.5, c('pusing', 1)), shot(UP, 0.5, c('cermin'))]); assert.ok(Math.abs(back.st.balls[0].x) > 1.5 && Math.abs(back.st.balls[1].x - 3) < 0.1);
   assert.deepEqual(cards(back).map((e) => [e.id, e.back]), [['cermin', undefined], ['pusing', 1]]);
   const bomb = go([[0, 0], [3, 5]], [shot(UP, 0.1, c('bom', undefined, { x: 3, z: 4 })), shot(UP, 0.1, c('cermin'))]); assert.ok(Math.hypot(bomb.st.balls[0].x, bomb.st.balls[0].z) > 2 && Math.abs(bomb.st.balls[1].x - 3) < 0.1);
+  const close = go([[0, 0], [-1.5, 0]], [shot(UP, 0.04, c('bom', undefined, { x: -1.5, z: 0 })), shot(UP, 0.04, c('cermin'))]); assert.ok(Math.abs(close.st.balls[1].x + 1.5) < 0.1 && Math.hypot(close.st.balls[0].x, close.st.balls[0].z) > 1.5, 'the blast that comes back does not move the mirror');
+  const cliff = make({ floors: [rect(-5, -3, 5, 40, 0, { rail: false })] }), drag = run(cliff, [[4, 5], [4, 7]], [shot(0, 1, c('rantai', 1)), shot(UP, 0.04, { d: 3 })]); assert.ok(drag.gains[1].out && drag.gains[0].knocks === 1, 'the owner of the rope gets the points');
   for (const id of ['tukar', 'rantai']) { const r = go([[0, 0], [3, 5]], [shot(UP, 0.04, c(id, 1)), shot(UP, 0.6, c('cermin'))]); assert.ok(r.st.balls[0].z < 1, `${id} does nothing`); assert.equal(cards(r)[1].fail, 1); }
   const free = go([[0, 0], [2, 0]], [shot(UP, 0.04), shot(UP, 0.8)]), rope = go([[0, 0], [2, 0]], [shot(UP, 0.04, c('rantai', 1)), shot(UP, 0.8)]);
   assert.ok(rope.st.balls[0].z > 4 && rope.st.balls[1].z < free.st.balls[1].z - 4, 'both balls feel the rope');

@@ -46,7 +46,11 @@ setInterval(ping, 2500);
 function onEvent(m) {
   // A server without the automatic answer refuses the ping. That is an answer too.
   if (m.type === 'pong' || (!solo && m.type === 'error' && m.message === 'Aksi tidak dikenal.')) { if (pinged) net(performance.now() - pinged); pinged = 0; return; }
-  if (m.type === 'react') { if (room && m.by !== room.you) reaction(m.by, reactText(m.id), m.to, m.n); return; }
+  if (m.type === 'react') {
+    if (!room) return;
+    if (m.by !== room.you) reaction(m.by, reactText(m.id), m.to, m.n); else if (m.to !== undefined) setTimeout(() => botSays(m.to, 'thrown', m.by, m.n), 700); // the own text is already on the screen
+    return;
+  }
   if (m.type === 'connection') {
     pinged = 0;
     if (m.status === 'connected') { lostAt = 0; sent = false; ping(); } else if (room) net();
@@ -70,7 +74,7 @@ function onEvent(m) {
 
 function apply(r) {
   const old = room; room = r; next = null;
-  show('reactBtn', r.status !== 'lobby'); if (r.status === 'lobby') tray(false);
+  show('reactBtn', r.status !== 'lobby'); if (r.status === 'lobby') { tray(false); hush(); }
   if (r.status === 'lobby') { replaying = false; return lobby(); }
   if (r.status === 'over') { replaying = false; return over(old); }
   const w = Math.floor(r.holeNo / 3), id = r.worlds[w];
@@ -98,7 +102,7 @@ function enterPhase() {
   const r = room, ev = hole().event;
   drag = null; $('hud').classList.remove('aiming');
   show('result', r.phase === 'result'); show('shop', r.phase === 'shop'); show('skipBtn', r.phase === 'intro');
-  $('skipBtn').disabled = false; $('skipBtn').textContent = 'Lewati'; view.liftTo = r.phase === 'result' || r.phase === 'shop' ? 0.2 : 0; view.hold = null; view.showAim(null); view.showCard(null); own = ''; mapOn = false;
+  $('skipBtn').disabled = false; $('skipBtn').textContent = 'Lewati'; view.liftTo = r.phase === 'result' || r.phase === 'shop' ? 0.2 : 0; view.hold = null; view.showAim(null); view.showCard(null); if (!view.rev) view.chain = []; own = ''; mapOn = false;
   sound.slow(false); sound.setLevel(['reveal', 'roll', 'event'].includes(r.phase) ? 1 : 0); hint(''); count(0); show('aims', false);
   if (r.phase === 'intro') { view.setMode('fly', {}); banner(hole().name, `${worldById(r.worlds[Math.floor(r.holeNo / 3)]).name} · Lubang ${r.holeNo + 1} dari ${r.holeCount}`, '', 3800); }
   if (r.phase === 'aim') {
@@ -144,7 +148,7 @@ function count(n) {
 const cupCam = (dist, spin) => { const c = view.hole.C.cup; return { x: c.x, y: c.y + 0.5, z: c.z, yaw: Math.PI / 2, pitch: 0.4, dist, spin }; };
 
 function startReplay(m) {
-  const prev = room;
+  const prev = room; wallet = prev.players.map((p) => p.coins);
   room = { ...m.room, players: m.room.players.map((p, i) => ({ ...p, score: prev.players[i]?.score ?? 0, holes: prev.players[i]?.holes ?? [] })) }; // new scores show after the replay
   next = m.room; replaying = true; aim = null; placing = null; sent = false;
   key = `${room.match}|${room.holeNo}|${room.phase}|${room.st.round}`;
@@ -176,7 +180,8 @@ function onView(k, e) {
   if (!cine && (k === 'fall' || k === 'splash')) { fell = e.b; setTimeout(() => { if (fell === e.b) botSays(e.b, 'fall'); }); } // a knock comes right after the fall
   if (k === 'coin' && !cine) pop(b, '+1 koin', 'gold');
   if (k === 'card' && !cine) pop(b, CARDS[e.id].name, '');
-  if (k === 'steal') { sound.sfx('coin'); if (!cine) { pop(b, 'Copet! +1 koin', 'gold'); if (e.on === room.you && me().coins > 0) pop(view.balls[e.on], '-1 koin', 'red'); } }
+  if (k === 'coin') wallet[e.b]++;
+  if (k === 'steal') { sound.sfx('coin'); if (!cine) { pop(b, 'Copet! +1 koin', 'gold'); if (wallet[e.on]-- > 0 && e.on === room.you) pop(view.balls[e.on], '-1 koin', 'red'); } }
   if (k === 'snap' && !cine) { sound.sfx('chain'); pop(b?.on ? b : view.balls[e.c], 'Rantai putus!', ''); }
   if (k === 'shot' && e.hop && !cine) pop(b, 'Lompat!', '');
   if (k === 'break' && e.id === 'tembok' && !cine) pop({ x: e.x, y: view.hole.C.top(e.x, e.z), z: e.z }, 'Tembok hancur!', 'red');
@@ -186,7 +191,7 @@ function onView(k, e) {
 
 // ---------- Quick reactions ----------
 
-let fell = -1, says = []; // { i, el, until }: text that follows a ball, or the place of its player on the screen
+let fell = -1, wallet = [], says = []; // { i, el, until }: text that follows a ball, or the place of its player on the screen
 const quiet = () => store.get('react') === '0';
 // Screen place of a player: the ball, or the name in a list when the ball is not there
 function placeOf(i) {
@@ -195,6 +200,7 @@ function placeOf(i) {
   const q = document.querySelector(`${room?.status === 'over' ? '#over' : '#rank'} [data-i="${i}"]`)?.getBoundingClientRect();
   return q ? { x: q.x + q.width / 2, y: q.bottom - 4, low: true } : { x: innerWidth / 2, y: innerHeight * 0.4 };
 }
+const hush = () => { says = []; $('says').innerHTML = ''; };
 function moveSays() {
   const now = performance.now();
   says = says.filter((s) => {
@@ -204,22 +210,23 @@ function moveSays() {
     s.el.style.transform = `translate(${x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
     return true;
   });
+  if (says.length) requestAnimationFrame(moveSays); // an own loop, because the 3D view can be stopped
 }
 function stick(i, text, cls, ms) {
   says = says.filter((s) => { if (s.i === i && s.el.className.startsWith(cls)) { s.el.remove(); return false; } return true; }); // one text for each player
   const el = document.createElement('div'); el.className = `${cls}${cls === 'say' && [...text].length < 5 ? ' emo' : ''}`; el.innerHTML = `<b>${esc(text)}</b>`;
-  $('says').append(el); says.push({ i, el, until: performance.now() + ms }); moveSays();
+  $('says').append(el); if (says.push({ i, el, until: performance.now() + ms }) === 1) moveSays();
 }
 // by: player. to: target of a throw. n: number from the room, so that bots answer in the same way for all players.
 function reaction(by, text, to, n) {
   if (!text || !room?.players[by] || (quiet() && by !== room.you)) return;
   if (to === undefined) { stick(by, text, 'say', 2600); sound.sfx('say'); return; }
   const a = placeOf(by), c = placeOf(to), land = () => {
-    if (!room) return;
+    if (!room || room.status === 'lobby') return;
     const soft = text === '🌹', b = view?.balls[to];
     stick(to, text, 'stuck', soft ? 2400 : 1700); sound.sfx(soft ? 'coin' : 'splat'); if (!soft && b?.on) b.squash(1);
     if (to === room.you) buzz(soft ? 15 : 45);
-    if (n !== undefined && room.players[to]?.bot) botSays(to, 'thrown', by, n);
+    if (n !== undefined) botSays(to, 'thrown', by, n);
   };
   if (reduced) return land();
   const el = document.createElement('div'); el.className = 'fly'; el.textContent = text; $('says').append(el);
@@ -247,14 +254,13 @@ $('tray').onclick = (e) => {
   tray(false); sentAt = sentAt.filter((t) => Date.now() - t < 6300);
   if (sentAt.length >= 4) return toast('Pelan-pelan, bos!', 1300); // the same limit as in the room
   sentAt.push(Date.now()); const throwing = id[0] === 't', data = { id, ...(throwing ? { to: aimed } : {}) };
-  if (client?.send('react', data)) reaction(room.you, reactText(id), data.to, Date.now());
+  if (client?.send('react', data)) reaction(room.you, reactText(id), data.to);
 };
 
 // ---------- Every frame: timer, labels, slow motion ----------
 
 let lastTick = 0, wasSlow = false;
 function frame() {
-  moveSays();
   if (room?.status !== 'playing' || !room.st) return;
   const ms = left(), s = Math.max(0, Math.ceil(ms / 1000)), timed = room.phase === 'aim';
   $('timer').classList.toggle('on', timed);
@@ -565,7 +571,7 @@ function leave() {
   client?.close(); client = null; room = null; next = null; key = ''; building = ''; replaying = false; aim = null; drag = null;
   view?.stop(); view?.cut(); if (view) view.holeKey = ''; sound.play(null); sound.slow(false);
   for (const id of ['lobby', 'hud', 'load', 'result', 'shop', 'over']) show(id, false);
-  $('labels').querySelectorAll('.tag, .pop, #hand-guide').forEach((e) => e.remove()); $('cup').style.opacity = 0; tags = []; says = []; $('says').innerHTML = ''; show('reactBtn', false); tray(false); $('banner').innerHTML = ''; $('settings').close(); show('home'); busy(false);
+  $('labels').querySelectorAll('.tag, .pop, #hand-guide').forEach((e) => e.remove()); $('cup').style.opacity = 0; tags = []; hush(); show('reactBtn', false); tray(false); $('banner').innerHTML = ''; $('settings').close(); show('home'); busy(false);
   history.replaceState(null, '', location.pathname);
 }
 for (const id of ['lobbyBack', 'loadLeave', 'overLeave', 'leaveBtn']) $(id).onclick = leave;

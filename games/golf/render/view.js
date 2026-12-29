@@ -378,7 +378,7 @@ export class View {
     this.echo = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 16), ghostMat()); this.echo.material.uniforms.uK.value = 1; this.echo.renderOrder = 967; this.echo.visible = false;
     this.live.add(this.dots, this.arrow, this.spot, this.echo);
     // Links between two balls, for the Rantai card
-    this.links = new THREE.InstancedMesh(new THREE.TorusGeometry(0.1, 0.034, 6, 12), mat({ color: '#c9d2dc', metalness: 0.9, roughness: 0.3, emissive: '#51606e', emissiveIntensity: 0.6 }), 60); this.links.castShadow = true; this.links.frustumCulled = false; this.links.count = 0; this.live.add(this.links);
+    this.links = new THREE.InstancedMesh(new THREE.TorusGeometry(0.1, 0.034, 6, 12), mat({ color: '#c9d2dc', metalness: 0.9, roughness: 0.3, emissive: '#51606e', emissiveIntensity: 0.6 }), 180); this.links.castShadow = true; this.links.frustumCulled = false; this.links.count = 0; this.live.add(this.links);
     this.chain = []; // pairs of ball indexes
     // One arrow for each color, with a dark edge. The reveal shows them.
     const edge = fxMat({ fog: false, depthTest: false, frag: 'col = vec3(0.03, 0.01, 0.05); alpha = 0.72;' });
@@ -669,7 +669,7 @@ export class View {
       const a = this.balls[i], b = this.balls[j];
       if (!a?.on || !b?.on || a.gone || b.gone) continue;
       const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), n = Math.min(30, Math.ceil(len / 0.17)), yaw = Math.atan2(b.x - a.x, b.z - a.z), sag = Math.min(0.12, 0.6 / (len + 1));
-      for (let s = 1; s < n && k < 60; s++) { const u = s / n; q.setFromEuler(e.set(s % 2 ? Math.PI / 2 : 0, yaw + Math.PI / 2, 0, 'YXZ')); this.links.setMatrixAt(k++, m.compose(new THREE.Vector3(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u - Math.sin(u * Math.PI) * sag, a.z + (b.z - a.z) * u), q, new THREE.Vector3(1, 1.35, 1))); }
+      for (let s = 1; s < n && k < 180; s++) { const u = s / n; q.setFromEuler(e.set(s % 2 ? Math.PI / 2 : 0, yaw + Math.PI / 2, 0, 'YXZ')); this.links.setMatrixAt(k++, m.compose(new THREE.Vector3(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u - Math.sin(u * Math.PI) * sag, a.z + (b.z - a.z) * u), q, new THREE.Vector3(1, 1.35, 1))); }
     }
     this.links.count = k; this.links.instanceMatrix.needsUpdate = true;
   }

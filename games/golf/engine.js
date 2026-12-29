@@ -500,7 +500,8 @@ export function simulate(hole, st, shots, opts = {}) {
 
   const crash = (e) => { e.until = 0; ev('break', { id: 'tembok', x: e.x, z: e.z }); };
 
-  function explode(x, z, r, power, owner, dist = r) {
+  // safe: balls that the blast does not move
+  function explode(x, z, r, power, owner, dist = r, safe = []) {
     for (const s of C.segs) {
       if (!s.brk || s.off || s.kind === 'rail') continue;
       if (segDist(s, x, z) < dist) breakId(s.brk, (s.ax + s.bx) / 2, (s.az + s.bz) / 2);
@@ -508,7 +509,7 @@ export function simulate(hole, st, shots, opts = {}) {
     for (const f of C.floors) if (f.weak && f.id && !f.off && (inPoly(f.poly, x, z) || Math.hypot(f.cx - x, f.cz - z) < r * 0.8)) breakId(f.id, f.cx, f.cz);
     for (const e of extras) if (e.type === 'tembok' && e.until >= st.round && Math.hypot(e.x - x, e.z - z) < r) crash(e);
     for (const b of balls) {
-      if (!b.live) continue;
+      if (!b.live || safe.includes(b.i)) continue;
       const dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz);
       if (d > r) continue;
       const k = (power * (1.25 - d / r)) / (b.heavy ? 2.5 : 1), n = d || 1;
@@ -518,8 +519,8 @@ export function simulate(hole, st, shots, opts = {}) {
   }
 
   // ---- Cards, in the documented order ----
-  const ropes = [];
-  for (const c of cardPlan(hole, st, shots)) {
+  const ropes = [], plan = cardPlan(hole, st, shots), mirrors = plan.filter((c) => c.id === 'cermin').map((c) => c.b);
+  for (const c of plan) {
     const i = c.b, b = balls[i], { x, z } = c;
     if (c.fail) { ev('card', { b: i, id: c.id, to: c.to, fail: 1 }); continue; }
     if (c.id === 'tukar') {
@@ -530,7 +531,7 @@ export function simulate(hole, st, shots, opts = {}) {
     }
     ev('card', { b: i, id: c.id, ...(c.to === undefined ? {} : { to: c.to }), ...(c.back ? { back: 1 } : {}), ...(x === undefined ? {} : { x: +x.toFixed(2), z: +z.toFixed(2) }) });
     if (c.extra) extras.push({ ...c.extra });
-    else if (c.id === 'bom') { b.bombs = 1; ev('boom', { x, z, r: BOMB_R }); explode(x, z, BOMB_R, 9, i); }
+    else if (c.id === 'bom') { b.bombs = 1; ev('boom', { x, z, r: BOMB_R }); explode(x, z, BOMB_R, 9, i, BOMB_R, c.back ? mirrors : []); }
     else if (c.id === 'hantu') b.ghost = true;
     else if (c.id === 'berat') b.heavy = true;
     else if (c.id === 'magnet') b.magnet = true;
@@ -538,7 +539,7 @@ export function simulate(hole, st, shots, opts = {}) {
     else if (c.id === 'kentut') b.gas = true;
     else if (c.id === 'copet') b.thief = [];
     else if (c.id === 'pusing') balls[c.hit].turn = (balls[c.hit].turn || 0) + c.turn;
-    else if (c.id === 'rantai') { const o = balls[c.to]; ropes.push({ a: b, b: o, len: Math.max(1, Math.hypot(b.x - o.x, b.z - o.z)) + 0.4 }); }
+    else if (c.id === 'rantai') { const o = balls[c.to]; ropes.push({ owner: i, a: b, b: o, len: Math.max(1, Math.hypot(b.x - o.x, b.z - o.z)) + 0.4 }); }
   }
   const slicks = extras.filter((e) => e.type === 'es');
   const blocks = extras.filter((e) => e.type === 'tembok').map((e) => {
@@ -834,6 +835,7 @@ export function simulate(hole, st, shots, opts = {}) {
     if (d <= len) return;
     const nx = dx / d, nz = dz / d, im = 1 / (mass(a) + mass(b)), apart = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz, j = Math.max(0, apart) + Math.min(2.5, (d - len) * 6) * DT * 20;
     a.vx += nx * j * mass(b) * im; a.vz += nz * j * mass(b) * im; b.vx -= nx * j * mass(a) * im; b.vz -= nz * j * mass(a) * im;
+    if (b.vx * nx + b.vz * nz < -0.5) { b.by = q.owner; b.byT = t; } // the owner drags the rival
   }
 
   function collide() {
