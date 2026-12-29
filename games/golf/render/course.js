@@ -2,7 +2,7 @@
 import { THREE, G, fxMat, mat } from './gl.js';
 import * as geo from './geo.js';
 import * as fx from './fx.js';
-import { CUP_R, isOn, strikeOn, liquidLevel, pose } from '../engine.js';
+import { CUP_R, fallEdges, isOn, strikeOn, liquidLevel, pose } from '../engine.js';
 
 // ---------- Floor top: clip each polygon to a grid, so that hills are smooth ----------
 
@@ -81,6 +81,28 @@ export function floorMat(ctx, o = {}) {
 
 const COIN = (() => { let g; return () => (g ||= geo.lathe([[0, -0.045], [0.2, -0.045], [0.2, -0.06], [0.27, -0.06], [0.29, -0.03], [0.29, 0.03], [0.27, 0.06], [0.2, 0.06], [0.2, 0.045], [0, 0.045]], 22)); })();
 
+// Red and white stripes on the floor mean the same in every world: there is no wall here, and a ball can fall.
+const STRIPE = 0.36;
+let stripes;
+const stripeMat = () => (stripes ||= fxMat({ transparent: false, depthWrite: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  frag: 'float s = fract(vUv.x * 1.25 + vUv.y * 0.45), w = max(fwidth(vUv.x) * 1.25, 0.02); col = mix(vec3(0.95, 0.9, 0.82), vec3(0.85, 0.03, 0.03), smoothstep(0.5 - w, 0.5 + w, s) * smoothstep(1.0, 1.0 - w * 2.0, s)) * (0.4 + 0.6 * uDark.x);' }));
+
+export const ghostMat = () => fxMat({ fog: false, side: THREE.FrontSide, depthWrite: true, uniforms: { uK: { value: 0 }, uC: { value: new THREE.Color(0.25, 0.75, 1) } }, pars: 'uniform float uK; uniform vec3 uC;',
+  frag: 'float e = 1.0 - abs(dot(V, normalize(vN))); col = mix(uC, vec3(0.85, 1.0, 1.0), e); alpha = uK * (0.3 + 0.6 * e);' });
+
+// See-through copy of a moving part. It has the same shapes without the glow.
+function ghostOf(node) {
+  const g = new THREE.Group(), m = ghostMat();
+  node.updateMatrixWorld(true);
+  node.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.material.transparent) return;
+    const c = new THREE.Mesh(o.geometry, m); c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); g.add(c);
+    c.renderOrder = 903 - new THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position).applyMatrix4(o.matrixWorld).max.y * 0.01; // the top first, so it hides what is below
+  });
+  g.visible = false;
+  return { g, k: m.uniforms.uK };
+}
+
 /**
  * style:
  *   floor: { [surface]: material } or function(surface, floor)
@@ -138,6 +160,10 @@ export class CourseView {
       style.under?.(b, f, i, f.tilt ? [-f.cx, 0, -f.cz] : [0, 0, 0]);
     });
     for (const e of C.edges) if (!e.f.tilt) this.edge(this.group(e.f).b, e, depth);
+    for (const { e, when } of fallEdges(C)) {
+      const tilt = this.tilts.find((t) => t.f === e.f);
+      this.stripe(tilt ? tilt.b : this.group({ ...e.f, when }).b, e, tilt ? [-e.f.cx, 0, -e.f.cz] : undefined);
+    }
     for (const s of C.segs) {
       if (s.kind === 'cliff') continue;
       this.solid(s, (el) => this.group(el));
@@ -157,11 +183,22 @@ export class CourseView {
       this.root.add(node);
       const part = { when: m.when, id: m.id, node, k: 1, el: m };
       if (m.when || m.id) this.parts.push(part);
-      return { m, node, custom };
+      const ghost = m.motion.some((k) => k.type !== 'once') ? ghostOf(node) : null;
+      if (ghost) this.root.add(ghost.g);
+      return { m, node, custom, ghost };
     });
     for (const { b, node } of this.groups.values()) b.build(node);
     for (const t of this.tilts) t.b.build(t.node);
     this.extras();
+  }
+
+  stripe(b, e, pos) {
+    const [ax, , az] = e.a, [bx, , bz] = e.b, len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / 0.4), tri = [], uv = [];
+    const last = this.lastStripe, from = last && Math.hypot(last.x - ax, last.z - az) < 0.05 ? last.d : 0; // the pattern continues around a curve
+    const p = (u, v) => { const x = ax + (bx - ax) * u - e.nx * STRIPE * v, z = az + (bz - az) * u - e.nz * STRIPE * v; tri.push(x, this.C.height(e.f, x, z) + 0.022, z); uv.push(from + len * u, v); };
+    for (let i = 0; i < n; i++) { const s = i / n, t = (i + 1) / n; p(s, 0); p(s, 1); p(t, 1); p(s, 0); p(t, 1); p(t, 0); }
+    this.lastStripe = { x: bx, z: bz, d: from + len };
+    b.add(geo.fromTris(tri, uv), stripeMat(), pos);
   }
 
   edge(b, e, depth) {
@@ -263,7 +300,8 @@ export class CourseView {
   }
 
   // clock: hole time. st: hole state (flags, broken, taken, extras, round).
-  update(dt, clock, st) {
+  // ahead: seconds from now that the see-through copies show. fade: 0 hides them.
+  update(dt, clock, st, ahead = 0, fade = 0) {
     const { C } = this;
     this.time += dt;
     for (const p of this.parts) {
@@ -273,10 +311,15 @@ export class CourseView {
       if (p.el?.poly || p.el?.brk) p.node.position.y = (1 - p.k) * -2.5; else p.node.scale.setScalar(Math.max(0.001, p.k));
     }
     const o = {};
-    for (const { m, node, custom } of this.movers) {
+    for (const { m, node, custom, ghost } of this.movers) {
       pose(m, clock, st.flags, o);
       node.position.set(o.x, o.y, o.z); node.rotation.y = -o.a;
       custom?.userData.update?.(dt, clock, st, o);
+      if (!ghost) continue;
+      const { x, z, a } = o; pose(m, clock + ahead, st.flags, o);
+      ghost.k.value = fade * Math.min(1, (Math.hypot(o.x - x, o.z - z) + Math.abs(o.a - a) * 2) / 0.5); // no copy on top of the part itself
+      ghost.g.visible = ghost.k.value > 0.01 && node.visible;
+      ghost.g.position.set(o.x, o.y, o.z); ghost.g.rotation.y = -o.a;
     }
     this.coins.forEach((c, i) => {
       const on = !st.taken.includes(i);

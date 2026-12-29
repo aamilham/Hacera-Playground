@@ -3,9 +3,9 @@ import { THREE, G, fxMat, mat, mulberry, noiseTexture } from './gl.js';
 import * as geo from './geo.js';
 import * as fx from './fx.js';
 import { Post, makeSky } from './post.js';
-import { CourseView, cardBomb, cardWall, floorMat, icePatch, pullLine } from './course.js';
+import { CourseView, cardBomb, cardWall, floorMat, ghostMat, icePatch, pullLine } from './course.js';
 import { BallView, COLORS } from './balls.js';
-import { DT, R, SLOW_RATE, compile, decodePath, isOn, navPath, pathAt, pose, previewShot, simulate } from '../engine.js';
+import { DT, R, SLOW_RATE, compile, decodePath, isOn, navPath, pathAt, pose, previewShot } from '../engine.js';
 
 export const QUALITY = {
   high: { dpr: 2, msaa: 4, shadow: 2048, bloomLevels: 6, rays: true, particles: 1 },
@@ -18,6 +18,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (u) => u * u * (3 - 2 * u);
 const HIGH = 1; // pitch of the shared camera, 57 degrees
+const AHEAD = 4; // seconds of movement that the see-through copies show
 // Three.js keeps the last map of its shared shadow material. A material for each world ends with the world.
 const ownDepth = (o, m) => { if (o.castShadow) o.customDepthMaterial ||= m; };
 
@@ -242,7 +243,6 @@ export class View {
     if (this.play_) return;
     this.clock = st.t;
     this.place(st, 0);
-    this.idle = null;
   }
 
   setExtras(extras) { this.st = { ...this.st, extras }; }
@@ -370,7 +370,9 @@ export class View {
     this.spot = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), fxMat({ fog: false, uniforms: { uC: { value: new THREE.Color('#ffd34d') } }, pars: 'uniform vec3 uC;',
       frag: 'float r = length(vUv - 0.5) * 2.0, a = atan(vUv.y - 0.5, vUv.x - 0.5); alpha = smoothstep(0.05, 0.0, abs(r - 0.92)) * step(0.0, sin(a * 8.0 + uT * 3.0)) + smoothstep(1.0, 0.0, r) * 0.28 + smoothstep(0.03, 0.0, min(abs(vUv.x - 0.5), abs(vUv.y - 0.5))) * step(r, 0.2); col = uC * 1.5;' }));
     this.spot.renderOrder = 964; this.spot.visible = false;
-    this.live.add(this.dots, this.arrow, this.spot);
+    // The own ball at the moment of its shot, when a moving floor or the wind takes it away before that
+    this.echo = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 16), ghostMat()); this.echo.material.uniforms.uK.value = 1; this.echo.renderOrder = 967; this.echo.visible = false;
+    this.live.add(this.dots, this.arrow, this.spot, this.echo);
     // One arrow for each color, with a dark edge. The reveal shows them.
     const edge = fxMat({ fog: false, depthTest: false, frag: 'col = vec3(0.03, 0.01, 0.05); alpha = 0.72;' });
     this.aims = COLORS.map((c) => {
@@ -413,23 +415,18 @@ export class View {
     this.spot.material.uniforms.uC.value.set({ bom: '#ff6a3d', es: '#7fe3ff', tembok: '#ffb36b' }[c.id]);
   }
 
-  // Ping-pong preview of moving parts while a player aims: it shows what happens in the next 3 s.
+  // The time stands still between two rolls, so every part waits exactly where the next roll starts.
+  // See-through copies show the next seconds, from the moment of the own shot (hold: delay of that shot).
   stepIdle(dt) {
-    const C = this.hole.C, st = this.st;
+    const st = this.st, d = this.hold || 0;
     if (!st.balls.length) { this.clock = this.reduced ? 0 : this.clock + dt; return; }
-    if (!this.idle) {
-      const moves = C.movers.some((m) => isOn(m, st.flags) && m.motion.some((k) => k.type !== 'once')) || C.fields.some((f) => f.pulse);
-      this.idle = { t: 0, u: 0, moves, paths: moves ? simulate(C.hole, st, st.balls.map(() => null), { minT: 3.1, limit: 3.1 }).replay.paths.map((p) => (p ? decodePath(p) : null)) : null };
-    }
-    const I = this.idle;
-    if (!I.moves) return this.place(st, dt);
-    let to;
-    if (this.hold !== undefined && this.hold !== null) { to = this.hold; I.u = Math.acos(1 - (2 * clamp(to, 0, 3)) / 3) / Math.PI; } else if (this.reduced) to = 0; else { I.u += dt / 4.2; to = 1.5 - 1.5 * Math.cos(I.u * Math.PI); }
-    I.t += clamp(to - I.t, -dt * 5, dt * 5);
-    this.clock = st.t + I.t;
-    this.play_ = { idx: I.idx ||= I.paths.map(() => 0) };
-    I.paths.forEach((p, i) => { if (p && !st.balls[i].done) { const q = this.at(p, i, I.t); this.putBall(i, q[0], q[1], q[2], true, dt, false); } else this.putBall(i, 0, 0, 0, false, dt, false); });
-    this.play_ = null;
+    this.place(st, dt);
+    if (this.rev || this.mode === 'show') return;
+    this.later = d;
+    if (d !== this.held) { this.held = d; this.soon = 0; }
+    this.soon = (this.soon + dt) % (AHEAD + 1);
+    this.ahead = d + (this.reduced ? 0 : clamp(this.soon - 0.5, 0, AHEAD));
+    this.fade = this.reduced ? 1 : clamp((AHEAD + 0.8 - this.soon) / 0.3, 0, 1);
   }
 
   // ---------- Camera ----------
@@ -458,7 +455,7 @@ export class View {
     let stiff = 5;
     const b = this.balls[this.me];
     if (this.mode === 'aim' && b) {
-      const u = this.user, x = this.idle?.moves ? b.x : this.st.balls[this.me].x, z = this.idle?.moves ? b.z : this.st.balls[this.me].z, ahead = 2.9 * u.zoom * Math.cos(u.pitch);
+      const u = this.user, { x, z } = this.st.balls[this.me], ahead = 2.9 * u.zoom * Math.cos(u.pitch);
       Object.assign(w, { x: x + Math.cos(u.yaw) * ahead, y: this.st.balls[this.me].y + 0.3, z: z + Math.sin(u.yaw) * ahead, yaw: u.yaw, pitch: u.pitch, dist: (tall ? 10.4 : 8) * u.zoom });
       stiff = this.modeT < 0.9 ? 3.5 : 12;
     } else if (this.high) {
@@ -586,7 +583,7 @@ export class View {
   // A card takes effect on the picture. quiet: without effects.
   cardOn(c, quiet = false) {
     const V = this.rev, st = this.st, b = this.balls[c.b], T = this.time, col = COLORS[b?.i ?? 5], y = c.x === undefined ? 0 : this.hole.C.top(c.x, c.z);
-    if (c.id === 'tukar') { const at = (q, p) => ({ ...q, x: p.x, y: p.y, z: p.z }), A = st.balls[c.b], B = st.balls[c.to]; this.st = { ...st, balls: st.balls.map((q, i) => (i === c.b ? at(q, B) : i === c.to ? at(q, A) : q)) }; this.idle = null; }
+    if (c.id === 'tukar') { const at = (q, p) => ({ ...q, x: p.x, y: p.y, z: p.z }), A = st.balls[c.b], B = st.balls[c.to]; this.st = { ...st, balls: st.balls.map((q, i) => (i === c.b ? at(q, B) : i === c.to ? at(q, A) : q)) }; }
     if (c.extra) this.st = { ...st, extras: [...st.extras, c.extra] };
     if (c.id === 'hantu') b.ghost(true);
     if (c.id === 'berat') b.heavy = true;
@@ -623,6 +620,7 @@ export class View {
 
   // real: time since the last frame. A replay must keep up with the room on a slow phone.
   frame(dt, real = dt) {
+    this.ahead = 0; this.later = 0; this.fade = 0; // seconds after the clock: see-through copies, delay of the own shot
     if (this.rev) this.stepReveal();
     if (this.play_) this.stepPlay(real); else if (this.rev) this.stepIdle(dt); else if (this.mode === 'aim' || this.mode === 'map' || this.mode === 'fly' || this.mode === 'show') this.stepIdle(dt); else if (this.st.balls.length) this.place(this.st, dt);
     this.stepCamera(dt);
@@ -637,10 +635,11 @@ export class View {
     G.uDark.value.x = this.light;
     this.sun.intensity = this.sunPower * this.light; this.hemi.intensity = this.hemiPower * (0.12 + 0.88 * this.light); this.scene.environmentIntensity = this.envPower * (0.1 + 0.9 * this.light);
     const h = this.hole;
-    h.view.update(dt, this.clock, this.st); h.view.tilt(dt, this.balls);
+    h.view.update(dt, this.clock, this.st, this.ahead, this.fade); h.view.tilt(dt, this.balls);
     h.deco.update?.(dt, this.clock, this.st, this); this.world.spec.update?.(dt, this.clock, this.st, this);
     this.rings.update(dt); this.debris.update(this.time);
     if (this.cardKit?.[0].visible) this.cardKit[0].userData.update(this.time);
+    const own = this.balls[this.me], at = own && this.arrow.visible && this.later && this.aimStart; this.echo.visible = Boolean(at) && Math.hypot(at[0] - own.x, at[2] - own.z) > 0.15; if (this.echo.visible) { this.echo.position.set(...at); this.echo.material.uniforms.uC.value.set(COLORS[own.i]); }
     this.world.marks?.render();
     this.world.sky.position.copy(this.camera.position);
     if (this.arrow.visible && this.aim) {

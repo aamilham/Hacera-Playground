@@ -29,9 +29,25 @@ const left = () => (room.ends ? room.ends - (Date.now() + offset) : 0);
 
 // ---------- Messages from the room ----------
 
+// Connection status: three bars, a color, and the delay to the server and back
+let pinged = 0; // time of the ping that waits for its answer
+function net(ms) {
+  const k = ms === undefined ? 'bad' : ms < 120 ? 'good' : ms < 300 ? 'fair' : 'bad', text = ms === undefined ? 'Terputus' : `${Math.min(9999, Math.round(ms))} ms`;
+  for (const e of document.querySelectorAll('.net')) { e.hidden = solo || !client; e.className = `net ${k}`; e.innerHTML = `<i></i><i></i><i></i><b>${text}</b>`; e.ariaLabel = `Koneksi ${{ good: 'lancar', fair: 'agak lambat', bad: ms === undefined ? 'terputus' : 'lambat' }[k]}, ${text}`; }
+}
+function ping() {
+  if (!client || solo || document.hidden) return;
+  if (pinged) return net(client.ws?.readyState === 1 ? performance.now() - pinged : undefined); // no answer yet: the delay grows
+  if (client.send('ping')) pinged = performance.now();
+}
+setInterval(ping, 2500);
+
 function onEvent(m) {
+  // A server without the automatic answer refuses the ping. That is an answer too.
+  if (m.type === 'pong' || (!solo && m.type === 'error' && m.message === 'Aksi tidak dikenal.')) { if (pinged) net(performance.now() - pinged); pinged = 0; return; }
   if (m.type === 'connection') {
-    if (m.status === 'connected') { lostAt = 0; sent = false; }
+    pinged = 0;
+    if (m.status === 'connected') { lostAt = 0; sent = false; ping(); } else if (room) net();
     if (m.status !== 'disconnected' || !client || solo || document.hidden) return;
     lostAt ||= Date.now();
     // RoomSocketClient stops after 5 tries. Continue for 30 s in total.
@@ -88,6 +104,7 @@ function enterPhase() {
     if (ev && r.st.round === ev.round - 1) { banner('Awas!', ev.warn, 'bad', 3600); sound.sfx('warn'); buzz([60, 60, 60]); } else if (r.st.round === MAX_ROUNDS) banner('Ronde terakhir', 'Kesempatan terakhir untuk masuk', 'bad', 1700);
     if (myBall()?.done) hint('Bolamu sudah masuk. Tonton yang lain.');
     else if (store.get('aimed') !== '1') hint('Tarik dari bola ke arah sebaliknya, lalu lepas');
+    else if (store.get('ghost') !== '1' && view.hole.view.movers.some((m) => m.ghost && m.node.visible)) { store.set('ghost', '1'); hint('Bayangan biru: gerakan berikutnya setelah bolamu ditembak'); }
   }
   if (r.phase === 'result') result();
   if (r.phase === 'shop') { view.setMode('show', cupCam(9, 0.12)); shop(); }
@@ -454,7 +471,7 @@ function begin(online, code) {
   client?.close(); // only one client can be open
   solo = !online; room = null; next = null; key = ''; lostAt = 0; show('homeError', false);
   const o = { workerBaseUrl: getWorkerBaseUrl(), roomCode: code, playerId: getOrCreatePlayerId(), playerName: playerName(), onEvent: (m) => { if (client === c) onEvent(m); } }, c = online ? new RoomSocketClient(o) : new SoloClient(o);
-  client = c; c.connect();
+  client = c; for (const e of document.querySelectorAll('.net')) e.hidden = true; c.connect();
   if (online) { setTimeout(() => { if (client === c && !room) { leave(); fail('Room tidak bisa dibuka. Periksa kodenya, atau coba lagi sebentar lagi. Permainan yang sudah berjalan tidak bisa dimasuki pemain baru.'); } }, 9000); }
 }
 const first = (f) => () => { sound.unlock(); sound.sfx('tap'); if (store.get('tutorial') === '1') return f(); tutorial(() => { store.set('tutorial', '1'); f(); }, sound); };
@@ -527,6 +544,7 @@ $('quality').onchange = (e) => { const q = e.target.value; store.set('quality', 
 $('helpBtn').onclick = $('homeHelp').onclick = () => { $('settings').close(); tutorial(() => store.set('tutorial', '1'), sound); };
 
 document.addEventListener('visibilitychange', () => {
+  pinged = 0; ping();
   sound.pause(document.hidden);
   if (!client) return;
   if (solo) return void client.send(document.hidden ? 'pause' : 'resume');

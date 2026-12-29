@@ -148,6 +148,8 @@ export default {
 export class GameRoomDurableObject extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    // Balasan otomatis untuk mengukur jeda koneksi. Room yang tidur tidak dibangunkan.
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
     this.ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS room_state (

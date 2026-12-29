@@ -31,7 +31,10 @@ Room status: `lobby`, `playing`, `over`. Phases while playing: `loading`, `intro
 - The server sends sparse path points. `pathAt` draws a smooth curve between them and keeps hits sharp.
 - In `reveal` and `roll`, every player sees the same high camera (57 degrees, toward the hole) that keeps all balls in view. Balls are drawn up to 1.7 times larger when the camera is far away.
 - One room state machine (`room.js`) serves the Worker and solo play. Solo runs it in a Web Worker.
-- Moving parts follow the hole clock. The clock runs only while balls roll. During aim, the client previews the next 3 s in a loop.
+- Moving parts follow the hole clock. The clock runs only while balls roll. It stops when the last ball stops, and the next roll continues from there.
+- During aim, the solid parts stand still at the place where the next roll starts. A blue see-through copy shows the next 4 s, from the moment of the own shot. Before, the solid parts moved forward and backward, and players could not see the real start.
+- Red and white stripes mark every edge where a ball can fall (`fallEdges` in `engine.js`). A test rolls a ball over every edge without stripes.
+- The client sends a ping every 2.5 s in an online room. The Durable Object answers without waking up (`setWebSocketAutoResponse`). Green is below 120 ms, yellow is below 300 ms, red is slower or disconnected.
 - Every player gets 2 coins after each hole, so the shop is always useful.
 - A shot that is drawn but not locked still counts when the aim time ends.
 - Strikes with `rd: 0` belong to the event only. An event does not use up a round of an Es or Tembok card.

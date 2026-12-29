@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CARDS, CARD_ORDER, cardPlan, pathAt, DT, MAX_T, POINTS, R, SHOT_SPEED, SPEED_CAP, cleanShot, decodePath, navCost, newHole, rng, simulate, startEvent
+  CARDS, CARD_ORDER, cardPlan, pathAt, DT, MAX_T, POINTS, R, SHOT_SPEED, SPEED_CAP, cleanShot, decodePath, navCost, newHole, previewShot, rng, simulate, startEvent
 } from '../games/golf/engine.js';
 import { disc, lane, post, rect, ring, wall } from '../games/golf/kit.js';
 
@@ -224,6 +224,12 @@ test('a wall card: any place, any angle, never on the hole, and gone when it bre
   // A fast ball that only touches the end of the wall does not break it.
   const touch = at(h, [-0.42, 0]); touch.extras = [{ type: 'tembok', x: 0, z: 3, a: UP, until: 5 }];
   assert.equal(simulate(h, touch, [shot(UP, 1)]).st.extras.length, 1);
+});
+
+test('aim preview: starts at the ball, also when a moving floor carries it before the shot', () => {
+  const hole = make({ floors: [rect(-6, -3, 6, 3), rect(-6, 9, 6, 40)], movers: [{ x: -3, z: 6, motion: { type: 'slide', to: [6, 0, 0], period: 6 }, floors: [rect(-1.5, -3, 1.5, 3)] }] });
+  const pts = previewShot(hole, at(hole, [-3, 6]), 0, shot(UP, 0.5, { d: 2.4 }));
+  assert.ok(pts.length > 5 && pts[0][0] > 1, `${pts.length} points, start ${pts[0]}`);
 });
 
 test('launch delay is respected, and a player without a shot stays', () => {

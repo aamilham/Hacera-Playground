@@ -463,14 +463,15 @@ export default function build(k) {
     return {
       update(dt, t, st, v) {
         const T = G.uFogD.value.w, e = C.hole.event;
+        const soon = t + v.ahead; // a player who aims sees the next seconds
         for (const { f, U, swirl } of fl) {
           const on = !f.when || (f.when[0] === '!' ? st.flags[f.when.slice(1)] === undefined : st.flags[f.when] !== undefined), s = f.rev && st.flags[f.rev] !== undefined ? -1 : 1;
-          let w = on ? 1 : 0; if (f.pulse) { let u = t / f.pulse.period + (f.pulse.phase || 0); u -= Math.floor(u); w *= u < f.pulse.duty ? 1 : 0.12; }
+          let w = on ? 1 : 0; if (f.pulse) { let u = soon / f.pulse.period + (f.pulse.phase || 0); u -= Math.floor(u); w *= u < f.pulse.duty ? 1 : 0.12; }
           U.uK.value += (w - U.uK.value) * Math.min(1, dt * 7); U.uS.value += (s - U.uS.value) * Math.min(1, dt * 2); U.uPh.value += dt * U.uS.value * (swirl ? 3.4 : 3.6) * (0.25 + 0.75 * U.uK.value);
         }
         for (const q of mine) {
           const c = q.c; let size = 1, ph;
-          if (c.every) { const u = (t + (c.phase || 0)) % c.every; if (u > c.open) size = 0.12 + 0.88 * ((u - c.open) / (c.every - c.open)) ** 1.5; ph = u > c.open ? (u - c.open) / Math.min(c.time, c.every - c.open) : 2; } else ph = (T % 4.6) / c.time;
+          if (c.every) { const u = (soon + (c.phase || 0)) % c.every; if (u > c.open) size = 0.12 + 0.88 * ((u - c.open) / (c.every - c.open)) ** 1.5; ph = u > c.open ? (u - c.open) / Math.min(c.time, c.every - c.open) : 2; } else ph = (T % 4.6) / c.time;
           if (q.ride) { const r = q.ride; r.t += dt; const ball = v.balls[r.b]; if (!ball || r.t > c.time + 0.05 || !v.play_) q.ride = null; else { q.ghost.position.set(ball.x, ball.y, ball.z); q.uA.value = 1; q.ghost.scale.setScalar(0.52); size = Math.min(size, 0.1 + r.t * 0.3); } }
           if (!q.ride) { const on = ph < 1; q.uA.value = on ? Math.min(1, ph * 6) * sm(1, 0.8, ph) * 0.8 : 0; if (on) { const m = ph * ph * (3 - 2 * ph); q.curve.getPointAt(Math.min(1, m), P); q.ghost.position.set(P.x, P.y + 0.3, P.z); q.ghost.scale.setScalar(0.5); } }
           q.ghost.visible = q.uA.value > 0.01; q.main.scale.setScalar(q.S * size); q.main.position.y = c.y + q.S * size * 0.92;
