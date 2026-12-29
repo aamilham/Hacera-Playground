@@ -451,7 +451,7 @@ export const mass = (b) => (b.heavy ? 5 : 1);
  * Returns { st, replay, gains }.
  */
 export function simulate(hole, st, shots, opts = {}) {
-  const C = compile(hole), { only = -1, limit = MAX_T, minT = 0, trace } = opts;
+  const C = compile(hole), long = hole.long || 0, { only = -1, limit = MAX_T + long, minT = 0, trace } = opts;
   const rec = only < 0 && !opts.fast ? recorder() : null;
   const t0 = st.t, flags = { ...st.flags }, broken = { ...st.broken }, uses = { ...st.uses };
   const events = [], taken = new Set(st.taken), timers = {};
@@ -578,7 +578,7 @@ export function simulate(hole, st, shots, opts = {}) {
     }
   }
 
-  const calm = () => clamp(1 - (t - CALM_T), 0, 1);
+  const calm = () => clamp(1 - (t - CALM_T - long), 0, 1);
 
   function stepBall(b) {
     // Carried by a cannon, a wheel, or a crane.
@@ -631,7 +631,7 @@ export function simulate(hole, st, shots, opts = {}) {
         const dx = belt[0] - b.vx, dz = belt[1] - b.vz, d = Math.hypot(dx, dz), m = Math.min(d, 14 * DT);
         if (d > 1e-6) { b.vx += (dx / d) * m; b.vz += (dz / d) * m; }
       } else {
-        const slow = 1 + Math.max(0, t - CALM_T - 1) * 2;
+        const slow = 1 + Math.max(0, t - CALM_T - long - 1) * 2;
         const f = Math.sqrt(fx * fx + fz * fz), sp = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
         const fr = (S.a * Math.max(0.4, grav) + S.k * sp) * slow;
         if (sp <= fr * DT * 1.5 && f <= S.a * slow) { b.vx = b.vz = 0; } else {
@@ -738,7 +738,7 @@ export function simulate(hole, st, shots, opts = {}) {
     for (const c of C.carries) {
       if (!isOn(c, flags) || Math.abs(lowBall - c.y) > 0.5 || (b.x - c.at[0]) ** 2 + (b.z - c.at[1]) ** 2 > c.r * c.r) continue;
       if (c.every) { let u = (t0 + t + (c.phase || 0)) % c.every; if (u > c.open) continue; }
-      if (t > MAX_T - c.time - 2 || t - (c.lastT ?? -9) < 0.35 && c.lastSim === events) continue;
+      if (t > MAX_T + long - c.time - 2 || t - (c.lastT ?? -9) < 0.35 && c.lastSim === events) continue;
       c.lastT = t; c.lastSim = events;
       b.carry = c; b.carryT = t; b.vx = b.vy = b.vz = 0; b.ground = null; b.mover = null;
       rec?.add(b.i, tick, b, true);
