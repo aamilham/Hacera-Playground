@@ -31,6 +31,12 @@ Suffix `_c`: color, `_n`: normal (OpenGL), `_r`: roughness.
 | `worlds/kutub/salju_*` | Snow 02 | https://polyhaven.com/a/snow_02 | 56 KB |
 | `worlds/kutub/tebing_*` | Cliff Side | https://polyhaven.com/a/cliff_side | 120 KB |
 | `worlds/kutub/papan_*` | Weathered Brown Planks | https://polyhaven.com/a/weathered_brown_planks | 49 KB |
+| `worlds/sawit/tanah_*` | Red Mud Stones | https://polyhaven.com/a/red_mud_stones | 347 KB |
+| `worlds/sawit/kayu_*` | Weathered Brown Planks | https://polyhaven.com/a/weathered_brown_planks | 49 KB |
+| `worlds/sawit/kulit_*` | Palm Bark | https://polyhaven.com/a/palm_bark | 76 KB |
+| `worlds/pabrik/alur_*` | Metal Plate | https://polyhaven.com/a/metal_plate | 25 KB |
+| `worlds/makam/batu_*` | Sandstone Cracks | https://polyhaven.com/a/sandstone_cracks | 318 KB |
+| `worlds/makam/pasir_*` | Aerial Beach 01 | https://polyhaven.com/a/aerial_beach_01 | 55 KB |
 
 ## Pictures made from the game
 
