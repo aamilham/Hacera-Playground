@@ -26,6 +26,7 @@ let next = null; // newer state that waits for the replay to end
 let offset = 0, built = '', building = '', aim = null, placing = null, drag = null, sent = false, replays = [], replaying = false, key = '', lostAt = 0, created = false;
 const me = () => room?.players[room.you], active = () => room?.status === 'playing' && built === room.worlds[Math.floor(room.holeNo / 3)];
 const myBall = () => room?.st?.balls[room.you];
+const isLocked = () => room?.phase === 'aim' && (sent || Boolean(room.me?.shot)); // the own shot is only in room.me. sent: the answer of the room is on its way
 const left = () => (room.ends ? room.ends - (Date.now() + offset) : 0);
 
 // ---------- Messages from the room ----------
@@ -61,7 +62,7 @@ function onEvent(m) {
     toast('Sambungan terputus. Menyambung lagi…', 4000);
     return;
   }
-  if (m.type === 'error') { if (room) return void (m.message.startsWith('Koneksi') || toast(m.message)); leave(); return fail(solo ? m.message : 'Room tidak bisa dibuka. Periksa kode dan koneksimu. Permainan yang sudah berjalan tidak bisa dimasuki pemain baru.'); }
+  if (m.type === 'error') { if (room && sent && left() > 1000) { sent = false; drawHud(); } if (room) return void (m.message.startsWith('Koneksi') || toast(m.message)); leave(); return fail(solo ? m.message : 'Room tidak bisa dibuka. Periksa kode dan koneksimu. Permainan yang sudah berjalan tidak bisa dimasuki pemain baru.'); }
   if (!m.room) return;
   for (const p of m.room.players) { p.color = Number(p.color); p.score = Number(p.score); p.holes = p.holes?.map(Number); } // these values go into HTML
   if (m.room.game !== 'golf') { leave(); return fail(created ? 'Server online ini belum punya Golf Rusuh, jadi room tidak bisa dipakai. Main lawan bot tetap bisa tanpa server.' : 'Room Golf Rusuh dengan kode itu tidak ada. Periksa kodenya. Kalau kodenya benar, server online ini belum punya Golf Rusuh.'); }
@@ -271,7 +272,7 @@ function frame() {
     lastTick = s;
     // A shot that is drawn but not locked still counts when the time ends.
     if (ms < 320 && placing?.x !== undefined && aim?.p) takeCard();
-    if (ms < 260 && aim && !sent && !(drag?.aim && drag.on === false) && !me().shot) lock();
+    if (ms < 260 && aim && !sent && !(drag?.aim && drag.on === false) && !isLocked()) lock();
   }
   if (room.phase === 'reveal') count(ms > 0 && ms <= REVEAL.count * 1000 ? Math.ceil(ms / 1000) : 0);
   if (room.phase === 'shop') $('shopDone').textContent = room.players[room.you]?.ready ? `Menunggu… ${s}` : `Siap · ${s}`;
@@ -317,13 +318,14 @@ function drawHud() {
   const r = room, top = Math.max(...r.players.map((p) => p.score)), aimPhase = r.phase === 'aim', mine = me();
   $('holeName').textContent = hole().name; $('roundInfo').textContent = `Lubang ${r.holeNo + 1}/${r.holeCount} · Ronde ${r.st.round}/${MAX_ROUNDS}`;
   $('rank').innerHTML = r.players.map((p, i) => `<li class="${i === r.you ? 'me ' : ''}${aimPhase && (p.locked || p.bot) && !r.st.balls[i].done ? 'lock ' : ''}${p.on ? '' : 'off '}${top > 0 && p.score === top ? 'top' : ''}" title="${esc(p.name)}" data-i="${i}">${ball(p.color)}${p.score}</li>`).join('');
-  const can = aimPhase && !myBall()?.done && mine?.loaded, locked = !!mine?.shot, put = placing?.x !== undefined, turn = put && placing.id === 'tembok';
-  $('dock').classList.toggle('off', !can); $('delayRow').classList.toggle('off', !aim || locked); show('delayRow', !placing); show('turnRow', turn);
+  const can = aimPhase && !myBall()?.done && mine?.loaded, locked = isLocked(), put = placing?.x !== undefined, turn = put && placing.id === 'tembok';
+  $('dock').classList.toggle('off', !can); $('delayRow').classList.toggle('off', !aim); $('delayRow').classList.toggle('dim', locked); $('delay').disabled = locked; show('delayRow', !placing); show('turnRow', turn);
   const swap = Boolean(placing) && !put; show('rivals', swap);
   if (swap) $('rivals').innerHTML = r.players.map((p, i) => (i === r.you || r.st.balls[i].done ? '' : `<button type="button" data-i="${i}" aria-label="${esc(p.name)}">${ball(p.color)}<span>${esc(p.name)}</span></button>`)).join('');
   show('mapBtn', can && !placing); $('mapBtn').setAttribute('aria-pressed', mapOn);
   $('hand').innerHTML = (r.me?.cards || []).map((id, i) => `<button type="button" class="card k-${id}${aim?.slot === i || placing?.slot === i ? ' on' : ''}" data-slot="${i}" ${locked ? 'disabled' : ''} aria-label="Kartu ${CARDS[id].name}: ${CARDS[id].text}">${icon(id)}${CARDS[id].name}</button>`).join('');
-  $('fireBtn').className = locked ? 'locked' : put || (aim?.p && !placing) ? 'ready' : ''; $('fireBtn').textContent = locked ? 'Terkunci · Ubah?' : put ? `Taruh ${CARDS[placing.id].name}` : placing ? 'Pilih lawan' : aim?.p ? 'Kunci Tembakan' : 'Tarik bola untuk bidik';
+  $('fireBtn').className = locked ? 'locked' : put || (aim?.p && !placing) ? 'ready' : ''; $('fireBtn').disabled = locked; show('editBtn', locked);
+  if (locked) { const slow = r.players.filter((p, i) => i !== r.you && !p.bot && p.on && p.loaded && !p.locked && !r.st.balls[i].done).map((p) => p.name); $('fireBtn').innerHTML = `✓ Terkunci${slow.length ? `<small>Menunggu ${slow.length > 2 ? `${slow.length} pemain` : esc(slow.join(' & '))}…</small>` : ''}`; } else $('fireBtn').textContent = put ? `Taruh ${CARDS[placing.id].name}` : placing ? 'Pilih lawan' : aim?.p ? 'Kunci Tembakan' : 'Tarik bola untuk bidik';
   $('cancelBtn').hidden = (!aim && !placing) || locked; $('delayOut').textContent = `${num(aim?.d || 0)} d`; $('delay').value = aim?.d || 0;
 }
 
@@ -332,17 +334,18 @@ function setAim(a) { aim = a; view.hold = a ? a.d : null; view.showAim(a?.p ? a 
 function lock() {
   if (!aim?.p || room.phase !== 'aim') return;
   if (!client.send('shoot', { round: room.st.round, hole: room.holeNo, shot: { a: aim.a, p: aim.p, d: aim.d, card: aim.card } })) return;
-  sent = true;
+  sent = true; drawHud();
   sound.sfx('lock'); buzz(20); store.set('aimed', '1'); hint('');
 }
 
-$('fireBtn').onclick = () => { if (me()?.shot) { sent = false; client.send('unlock'); } else if (placing?.x !== undefined) takeCard(); else if (placing) hint('Sentuh bola lawan'); else if (aim?.p) lock(); else hint('Tarik dari bola ke arah sebaliknya, lalu lepas'); };
+$('editBtn').onclick = () => { sound.sfx('tap'); if (client.send('unlock')) sent = false; };
+$('fireBtn').onclick = () => { if (placing?.x !== undefined) takeCard(); else if (placing) hint('Sentuh bola lawan'); else if (aim?.p) lock(); else hint('Tarik dari bola ke arah sebaliknya, lalu lepas'); };
 $('cancelBtn').onclick = () => { sound.sfx('tap'); if (placing) return dropCard(); dropCard(); setAim(null); };
 $('delay').oninput = (e) => { if (!aim) return; setAim({ ...aim, d: Number(e.target.value) }); };
 // ---------- Cards while aiming ----------
 
 $('hand').onclick = (e) => {
-  const c = e.target.closest('.card'); if (!c || me()?.shot) return;
+  const c = e.target.closest('.card'); if (!c || isLocked()) return;
   const slot = Number(c.dataset.slot), id = room.me.cards[slot], kind = CARDS[id].aim, old = aim?.slot === slot ? aim.card : null, open = placing?.slot === slot;
   sound.sfx('tap');
   if (open || (old && kind !== 'spot')) return dropCard();
@@ -424,14 +427,16 @@ function down(e) {
   sound.unlock(); fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size >= 2) { if (drag?.aim) setAim(drag.old); drag = { pinch: spread() }; $('hud').classList.remove('aiming'); return; }
   try { $('view').setPointerCapture(e.pointerId); } catch { /* pointer is gone */ }
-  const can = room.phase === 'aim' && !myBall()?.done && !me().shot && me().loaded, b = can && view.balls[room.you], p = b && view.screen(b.x, b.y, b.z);
+  const mine = room.phase === 'aim' && !myBall()?.done && me().loaded, can = mine && !isLocked(), b = mine && view.balls[room.you], p = b && view.screen(b.x, b.y, b.z);
   if (can && placing) {
     // Drag the card to move it. Drag the map to move the map. A tap puts the card there, or picks a rival.
     const at = placing.x !== undefined && view.pick(e.clientX, e.clientY), s = at && view.screen(placing.x, view.hole.C.top(placing.x, placing.z), placing.z);
     drag = s && Math.hypot(s.x - e.clientX, s.y - e.clientY) < 62 ? { put: true, dx: placing.x - at.x, dz: placing.z - at.z } : { tap: true, x: e.clientX, y: e.clientY };
     return;
   }
-  if (p && Math.hypot(p.x - e.clientX, p.y - e.clientY) < Math.max(62, view.h * 0.085)) { drag = { aim: true, x: e.clientX, y: e.clientY, old: aim }; hint(''); $('hud').classList.add('aiming'); } else drag = { x: e.clientX, y: e.clientY };
+  const near = p && Math.hypot(p.x - e.clientX, p.y - e.clientY) < Math.max(62, view.h * 0.085);
+  if (near && !can) toast('Tembakanmu sudah terkunci. Ketuk Ubah dulu.', 1800);
+  if (near && can) { drag = { aim: true, x: e.clientX, y: e.clientY, old: aim }; hint(''); $('hud').classList.add('aiming'); } else drag = { x: e.clientX, y: e.clientY };
 }
 const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
 function move(e) {
