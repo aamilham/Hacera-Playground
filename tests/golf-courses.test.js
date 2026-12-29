@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { MAX_ROUNDS, R, SURF, compile, decodePath, navCost, navField, newHole, rng, simulate, startEvent } from '../games/golf/engine.js';
+import { MAX_ROUNDS, R, SURF, compile, decodePath, fallEdges, isOn, navCost, navField, newHole, rng, simulate, startEvent } from '../games/golf/engine.js';
 import { botShot } from '../games/golf/bots.js';
 import { COURSES } from '../games/golf/worlds/all-courses.js';
 import { WORLDS } from '../games/golf/worlds/index.js';
@@ -22,6 +22,21 @@ test('registry: every listed world has a course, correct file sizes, and a small
   let all = 0;
   for (const f of fs.readdirSync(DIR, { recursive: true, withFileTypes: true })) if (f.isFile()) { const s = fs.statSync(`${f.parentPath}/${f.name}`).size; assert.ok(s < 25e6); all += s; }
   assert.ok(all < 60e6);
+});
+
+test('warning stripes: a ball that rolls over an edge without stripes never falls', () => {
+  let marked = 0, fell = 0;
+  for (const c of COURSES) for (const h of c.holes) {
+    const C = compile(h), marks = new Map(fallEdges(C).map((q) => [q.e, q]));
+    for (const e of C.edges) {
+      if (!isOn(e.f, {}) || Math.hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]) < 0.7) continue;
+      const s = newHole(h, 1), x = (e.a[0] + e.b[0]) / 2 - e.nx * (R + 0.12), z = (e.a[2] + e.b[2]) / 2 - e.nz * (R + 0.12);
+      Object.assign(s.balls[0], { x, y: C.height(e.f, x, z) + R, z });
+      const out = simulate(h, s, [{ a: Math.atan2(e.nz, e.nx), p: 0.22, d: 0 }], { limit: 1.2 }).replay.events.some((q) => q.k === 'fall' || q.k === 'splash');
+      if (marks.has(e) && isOn(marks.get(e), {})) { marked++; fell += out; } else assert.ok(!out, `${c.id} ${h.name}: no stripes at ${x.toFixed(1)},${z.toFixed(1)}`);
+    }
+  }
+  assert.ok(marked > 80 && fell > marked * 0.85, `${fell} of ${marked} edges with stripes are open`);
 });
 
 for (const c of COURSES) test(`${c.id}: data is valid, the hole is reachable, no place is a trap, and bots finish`, () => {

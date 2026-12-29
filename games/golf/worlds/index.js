@@ -3,7 +3,7 @@
 export const WORLDS = [
   {
     id: 'kuil', name: 'Kuil Melayang', look: 'Candi di atas awan saat senja', tip: 'Portal melempar bola ke sisi lain. Lihat arah panah cahaya sebelum masuk.',
-    colors: ['#ff9a56', '#5b2a6e'], files: { 'batu_c.webp': 88282, 'batu_n.webp': 146058, 'lantai_c.webp': 19446, 'lantai_n.webp': 10058, 'lantai_r.webp': 10180, 'ukir_c.webp': 194682, 'ukir_n.webp': 228946 }, js: 35181
+    colors: ['#ff9a56', '#5b2a6e'], files: { 'batu_c.webp': 88282, 'batu_n.webp': 146058, 'lantai_c.webp': 19446, 'lantai_n.webp': 10058, 'lantai_r.webp': 10180, 'ukir_c.webp': 194682, 'ukir_n.webp': 228946 }, js: 35200
   },
   {
     id: 'gunung', name: 'Gunung Api', look: 'Kolom basal di atas danau lava', tip: 'Meriam melontarkan bola jauh ke depan. Titian retak runtuh setelah dilewati dua kali.',
@@ -11,11 +11,11 @@ export const WORLDS = [
   },
   {
     id: 'pasar', name: 'Pasar Malam', look: 'Lampu neon dan lentera di bawah hujan', tip: 'Masuk ke kabin bawah bianglala untuk naik ke panggung. Gerobak yang lewat mendorong bola.',
-    colors: ['#ff3ea5', '#141a3c'], files: { 'kayu_c.webp': 13730, 'kayu_n.webp': 15278, 'ubin_c.webp': 113898, 'ubin_n.webp': 44154 }, js: 80079
+    colors: ['#ff3ea5', '#141a3c'], files: { 'kayu_c.webp': 13730, 'kayu_n.webp': 15278, 'ubin_c.webp': 113898, 'ubin_n.webp': 44154 }, js: 80092
   },
   {
     id: 'laut', name: 'Laut Dalam', look: 'Karang berwarna dan kapal karam di dasar laut', tip: 'Arus mendorong bola searah panah. Gelembung besar mengangkat bola ke tempat tinggi.',
-    colors: ['#ff7a6b', '#0a3a5c'], files: { 'karang_c.webp': 102136, 'karang_n.webp': 127728, 'kayu_c.webp': 32290, 'lantai_c.webp': 115010, 'lantai_n.webp': 225368 }, js: 82881
+    colors: ['#ff7a6b', '#0a3a5c'], files: { 'karang_c.webp': 102136, 'karang_n.webp': 127728, 'kayu_c.webp': 32290, 'lantai_c.webp': 115010, 'lantai_n.webp': 225368 }, js: 82964
   },
   {
     id: 'kutub', name: 'Kutub Beku', look: 'Gua es dan salju di bawah aurora', tip: 'Es sangat licin, jadi pukul pelan. Es segi enam retak lalu pecah setelah dilewati.',

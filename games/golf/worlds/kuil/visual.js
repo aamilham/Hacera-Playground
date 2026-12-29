@@ -276,7 +276,7 @@ export default function build(k) {
     }
     b.build(g); g.add(fx.glows(glow, 0.2));
     const wind = g.children[0]?.children.filter((o) => o.userData.wind) || [], f = C.fields.find((q) => q.pulse);
-    return { update: (dt, t) => { if (!f) return; let u = t / f.pulse.period; u -= Math.floor(u); const on = u < f.pulse.duty ? 1 : 0; for (const w of wind) for (const p of w.userData.wind) { const c = p.material.uniforms.uP.value; p.userData.s ??= c.x; c.x += (p.userData.s * on - c.x) * Math.min(1, dt * 5); } } };
+    return { update: (dt, t, st, v) => { if (!f) return; let u = (t + v.ahead) / f.pulse.period; u -= Math.floor(u); const on = u < f.pulse.duty ? 1 : 0; for (const w of wind) for (const p of w.userData.wind) { const c = p.material.uniforms.uP.value; p.userData.s ??= c.x; c.x += (p.userData.s * on - c.x) * Math.min(1, dt * 5); } } };
   };
 
   return {

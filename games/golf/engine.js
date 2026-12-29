@@ -292,6 +292,23 @@ export function compile(hole) {
   return C;
 }
 
+// Outer edges where a ball can fall: no wall, and no floor close below. The renderer marks them.
+// when: a floor beside the edge comes or goes with a flag, so the edge is open only at that time.
+export function fallEdges(C) {
+  const out = [];
+  for (const e of C.edges) {
+    if (!e.open) continue;
+    const x = (e.a[0] + e.b[0]) / 2 + e.nx * 0.2, z = (e.a[2] + e.b[2]) / 2 + e.nz * 0.2, y = (e.a[1] + e.b[1]) / 2;
+    const next = C.floors.filter((f) => f !== e.f && !f.S.hazard && inPoly(f.poly, x, z) && Math.abs(C.height(f, x, z) - y) < 1.4);
+    if (next.some((f) => !f.when || f.when === e.f.when)) continue;
+    const w = next[0]?.when, when = w ? (w[0] === '!' ? w.slice(1) : `!${w}`) : e.f.when, len = Math.hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]);
+    // A gate can close the edge at the same time.
+    const shut = C.segs.some((s) => !['rail', 'cliff'].includes(s.kind) && !s.brk && (!s.when || s.when === when) && Math.hypot(s.bx - s.ax, s.bz - s.az) > len * 0.8 && segDist(s, x, z) < 0.1);
+    if (!shut) out.push({ e, when });
+  }
+  return out;
+}
+
 export function liquidLevel(hole, t, flags) {
   const q = hole.liquid;
   if (!q) return -Infinity;
@@ -1177,6 +1194,7 @@ export function previewShot(hole, st, i, shot, reach = 6.5) {
     trace(t, balls) {
       const b = balls[i];
       if (stop || !b.launched || !b.live) { if (!b.live && !stop) { stop = true; pts.push([b.x, b.y, b.z]); } return; }
+      if (!pts.length) { px = b.x; pz = b.z; } // a moving floor can carry the ball before its shot
       const d = Math.hypot(b.x - px, b.z - pz);
       if (d > 2) { stop = true; return; } // portal
       if (pvx !== null && (b.vx * pvx + b.vz * pvz) < 0.8 * Math.hypot(b.vx, b.vz) * Math.hypot(pvx, pvz)) hits++;

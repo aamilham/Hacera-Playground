@@ -444,9 +444,9 @@ export default function build(k) {
     }
     reflectable(g); lampMaps[i] = bake(S.lamps);
     return {
-      update(dt, t, st) {
+      update(dt, t, st, v) {
         const off = st.flags.padam !== undefined, age = off ? t - st.flags.padam : 0;
-        for (const w of mine) { spinWheel(w, t, !off || age < 0.9); w.U.uLive.value = off ? 0 : 1; }
+        for (const w of mine) { spinWheel(w, t + v.later, !off || age < 0.9); w.U.uLive.value = off ? 0 : 1; }
         for (const a of g.userData.arrows || []) { const k = a.userData.m.motion[0], u = (((t / k.period + (k.phase || 0)) % 1) + 1) % 1; a.material.uniforms.uD.value = u < 0.5 ? 1 : -1; a.visible = !(a.userData.m.when && off); }
       }
     };

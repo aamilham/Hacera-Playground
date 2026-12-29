@@ -104,6 +104,7 @@ function enterPhase() {
     if (ev && r.st.round === ev.round - 1) { banner('Awas!', ev.warn, 'bad', 3600); sound.sfx('warn'); buzz([60, 60, 60]); } else if (r.st.round === MAX_ROUNDS) banner('Ronde terakhir', 'Kesempatan terakhir untuk masuk', 'bad', 1700);
     if (myBall()?.done) hint('Bolamu sudah masuk. Tonton yang lain.');
     else if (store.get('aimed') !== '1') hint('Tarik dari bola ke arah sebaliknya, lalu lepas');
+    else if (store.get('ghost') !== '1' && view.hole.view.movers.some((m) => m.ghost && m.node.visible)) { store.set('ghost', '1'); hint('Bayangan biru: gerakan berikutnya setelah bolamu ditembak'); }
   }
   if (r.phase === 'result') result();
   if (r.phase === 'shop') { view.setMode('show', cupCam(9, 0.12)); shop(); }
