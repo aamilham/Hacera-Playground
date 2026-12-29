@@ -19,6 +19,8 @@
 //   bumps    { x, z, r, h }: smooth hills (h > 0) and bowls (h < 0)
 //   coins    [[x, z, y?]]
 //   event    { round, flag, dur, name, warn, text }
+//   look     [yaw, pitch] of the first aim view, when the way to the hole hides the main attraction
+//   long     extra seconds before a roll ends, for a long slope (3 to 5)
 // Every element can have when: 'flag' or when: '!flag'.
 
 export function poly(pts, y = 0, o = {}) {

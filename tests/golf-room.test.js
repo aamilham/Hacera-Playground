@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOTS, styleOf } from '../games/golf/bots.js';
+import { botReact } from '../games/golf/emotes.js';
 import { CARDS, revealTimes } from '../games/golf/engine.js';
-import { TIME, actGolf, createGolfRoom, joinGolf, leaveGolf, nextDeadline, registerCourse, tick, viewFor } from '../games/golf/room.js';
+import { TIME, actGolf, createGolfRoom, joinGolf, leaveGolf, nextDeadline, reactGolf, registerCourse, tick, viewFor } from '../games/golf/room.js';
 import { COURSES } from '../games/golf/worlds/all-courses.js';
 
 COURSES.forEach(registerCourse);
@@ -152,6 +153,25 @@ test('used cards leave the hand, and only owned cards work', () => {
   assert.equal(x.outs.at(-1).replay.events.filter((e) => e.k === 'card').length, 1);
 });
 
+test('Copet: the thief gets a coin, and the victim never goes below zero', () => {
+  for (const [had, left] of [[2, 1], [0, 0]]) {
+    const x = aiming(), [a, b] = x.room.players, st = x.room.st; a.cards = ['copet']; a.coins = 0; b.coins = had;
+    Object.assign(st.balls[0], { x: 0, z: 0 }); Object.assign(st.balls[1], { x: 0, z: 1.2 });
+    x.shoot('a', { a: Math.PI / 2, p: 0.5, d: 0, card: { id: 'copet' } }); x.shoot('b', { a: Math.PI / 2, p: 0.04, d: 3 }); x.until('roll');
+    const got = x.outs.at(-1).replay.events.filter((e) => e.k === 'coin'), own = got.filter((e) => e.b === 0).length;
+    assert.equal(a.coins, 1 + own); assert.equal(b.coins, left + got.length - own);
+  }
+});
+
+test('Copet: two thieves who hit each other get the same result in every seat', () => {
+  for (const [ca, cb, want] of [[0, 0, [1, 1]], [1, 0, [1, 1]], [0, 1, [1, 1]], [2, 2, [2, 2]]]) {
+    const x = aiming(), [a, b] = x.room.players, st = x.room.st; a.cards = ['copet']; b.cards = ['copet']; a.coins = ca; b.coins = cb;
+    Object.assign(st.balls[0], { x: 0, z: 0 }); Object.assign(st.balls[1], { x: 0, z: 0.8 });
+    x.shoot('a', { a: Math.PI / 2, p: 0.1, d: 0, card: { id: 'copet' } }); x.shoot('b', { a: -Math.PI / 2, p: 0.1, d: 0, card: { id: 'copet' } }); x.until('roll');
+    assert.deepEqual([a.coins, b.coins], want, `${ca} ${cb}`);
+  }
+});
+
 test('shop: buy with coins, hand limit, and price check', () => {
   const x = aiming();
   x.until('shop');
@@ -196,6 +216,19 @@ test('a short disconnect keeps a locked shot', () => {
   assert.equal(x.see('a').me.shot.p, 0.12);
   x.shoot('b'); x.next();
   assert.equal(x.outs.at(-1).replay.events.find((e) => e.k === 'shot' && e.b === 0).p, 0.12);
+});
+
+test('reactions: only the fixed list, a target for throws, a speed limit, and no change of the game', () => {
+  const room = createGolfRoom('EMOT', 1); joinGolf(room, 'a', 'Ani', 0); joinGolf(room, 'b', 'Budi', 0);
+  const view = JSON.stringify(viewFor(room, 'b', 0));
+  for (const bad of [{}, { id: 's9' }, { id: 'elength' }, { id: '<b>' }, { id: 7 }, { id: 't0' }, { id: 't0', to: 0 }, { id: 't0', to: 5 }, { id: 't0', to: 'x' }]) assert.equal(reactGolf(room, 'a', bad, 1), null, JSON.stringify(bad));
+  assert.equal(reactGolf(room, 'stranger', { id: 'e0' }, 1), null);
+  assert.deepEqual(reactGolf(room, 'a', { id: 't1', to: 1 }, 10), { type: 'react', by: 0, id: 't1', n: 10, to: 1 });
+  for (const t of [20, 30, 40]) assert.ok(reactGolf(room, 'a', { id: 'e0' }, t));
+  assert.equal(reactGolf(room, 'a', { id: 'e0' }, 50), null);
+  assert.ok(reactGolf(room, 'b', { id: 'e0' }, 50) && reactGolf(room, 'a', { id: 'e0' }, 6020));
+  assert.equal(JSON.stringify(viewFor(room, 'b', 0)), view);
+  for (const b of BOTS) for (const why of ['sink', 'fall', 'knock', 'hit', 'thrown', 'wait']) assert.ok(botReact(b.name, why, () => 0.3, why === 'sink' ? undefined : 2)?.text, `${b.name} ${why}`);
 });
 
 test('malformed messages never throw and never change the room', () => {

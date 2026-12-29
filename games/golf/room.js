@@ -2,6 +2,7 @@
 // The Cloudflare Worker runs it for online play. solo-worker.js runs it for solo play.
 import { AIM_TIME, CARDS, MAX_ROUNDS, cardPlan, cleanShot, newHole, playTime, revealTimes, rng, simulate, startEvent } from './engine.js';
 import { BOTS, botShop, botShot, styleOf } from './bots.js';
+import { reactText } from './emotes.js';
 import { WORLDS } from './worlds/index.js';
 
 export const MIN_PLAYERS = 2;
@@ -161,6 +162,16 @@ export function actGolf(room, id, data, now) {
   }
 }
 
+/** A quick reaction. It is only forwarded and never changes the game. Returns null when it is not valid or comes too fast. */
+export function reactGolf(room, id, data, now) {
+  const by = room.players.findIndex((q) => q.id === id && human(q)), p = room.players[by], text = reactText(data?.id), to = num(data?.to), aimed = text && data.id[0] === 't';
+  if (!p || !text || (aimed && (!room.players[to] || to === by))) return null;
+  p.mood = (p.mood || []).filter((t) => now - t < 6000);
+  if (p.mood.length >= 4) return null;
+  p.mood.push(now);
+  return { type: 'react', by, id: data.id, n: Math.floor(now), ...(aimed ? { to } : {}) };
+}
+
 function toLobby(room) {
   room.status = 'lobby'; room.phase = null; room.st = null; room.best = null; room.ends = 0; room.left = 0;
   room.players = room.players.filter((p) => p.bot || p.connected);
@@ -221,6 +232,9 @@ function apply(room, res) {
     p.stats.knocks += g.knocks; p.stats.coins += g.coins;
     if (g.sunk && room.st.round === 1) p.stats.aces += 1;
   });
+  // Copet: the thief always gets the coin. The victim loses one only when it has one. The seat order does not matter.
+  const had = room.players.map((p) => p.coins);
+  res.gains.forEach((g, i) => { for (const v of g.steals || []) { room.players[i].coins += 1; room.players[i].stats.coins += 1; if (had[v]-- > 0) room.players[v].coins -= 1; } });
 }
 
 // All choices are final now, so everybody can see them. Returns false when nobody shoots.

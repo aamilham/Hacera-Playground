@@ -24,6 +24,26 @@ export const WORLDS = [
   {
     id: 'jamur', name: 'Hutan Jamur', look: 'Jamur raksasa bercahaya dan kunang-kunang', tip: 'Jamur merah muda memantulkan bola. Daun teratai miring mengikuti berat bola, jadi jangan berhenti di tepinya.',
     colors: ['#ff4fb8', '#0b3b46'], files: {  }, js: 82724
+  },
+  {
+    id: 'sawit', name: 'Ladang Sawit', look: 'Kebun sawit berlumpur di sore keemasan', tip: 'Truk mendorong bola ke parit. Lihat bayangan biru truk, lalu atur waktu pukulan.',
+    colors: ['#ff8a24', '#3a1a10'], files: { 'kayu_c.webp': 32290, 'kayu_n.webp': 17598, 'kulit_n.webp': 78060, 'tanah_c.webp': 104018, 'tanah_n.webp': 251280 }, js: 100651
+  },
+  {
+    id: 'stasiun', name: 'Stasiun Antariksa', look: 'Stasiun putih di atas planet biru', tip: 'Pukul kuat dari landasan ungu agar bola melayang. Saklar mematikan gravitasi di celah.',
+    colors: ['#ff7a1c', '#0a1430'], files: {  }, js: 78614
+  },
+  {
+    id: 'pabrik', name: 'Pabrik Robot', look: 'Aula mesin emas penuh roda gigi', tip: 'Ban berjalan membawa bola searah panah. Hijau menuju lubang, oranye menjauhkan bola.',
+    colors: ['#f0a83c', '#1c2740'], files: { 'alur_n.webp': 25500 }, js: 72302
+  },
+  {
+    id: 'permen', name: 'Kota Permen', look: 'Kota kue di atas sungai cokelat', tip: 'Agar-agar hijau melempar bola ke tingkat atas. Hindari karamel, bola hampir berhenti di sana.',
+    colors: ['#ff86ad', '#5b2c18'], files: {  }, js: 74370
+  },
+  {
+    id: 'makam', name: 'Makam Pasir', look: 'Makam emas gelap dengan sorotan matahari', tip: 'Tunggu pintu kamar putar sejajar jalur, lalu pukul. Pasir menahan laju bola.',
+    colors: ['#ffb648', '#24140c'], files: { 'batu_c.webp': 128632, 'batu_n.webp': 197422, 'pasir_n.webp': 55886 }, js: 78820
   }
 ];
 export const worldById = (id) => WORLDS.find((w) => w.id === id);

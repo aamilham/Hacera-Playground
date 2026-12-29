@@ -72,6 +72,7 @@ import {
   joinGolf,
   leaveGolf,
   actGolf,
+  reactGolf,
   registerCourse,
   tick as golfTick,
   nextDeadline as golfNextDeadline,
@@ -629,6 +630,10 @@ export class GameRoomDurableObject extends DurableObject {
 
   golfMessage(ws, room, playerId, data) {
     if (data?.type === 'leave') return this.golfLeave(ws, room, playerId);
+    if (data?.type === 'react') { // hanya diteruskan, tidak disimpan
+      const r = reactGolf(room, playerId, data, Date.now());
+      return r && this.broadcast(r);
+    }
     const res = actGolf(room, playerId, data, Date.now());
     return res.ok ? this.commitGolf(room, res.out) : this.sendTo(ws, { type: 'error', message: res.error });
   }
