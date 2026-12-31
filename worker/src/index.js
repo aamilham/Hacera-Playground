@@ -656,7 +656,7 @@ export class GameRoomDurableObject extends DurableObject {
   }
 
   // ---- Mahjong Kampung ----
-  // only: hanya pemain ini yang dikirimi, supaya pemain lain tidak tahu siapa yang sedang ditanya.
+  // only: send to this player alone, so the others do not notice who was asked.
   commitMahjong(room, only) {
     this.saveRoom(room);
     const now = Date.now();
@@ -667,7 +667,7 @@ export class GameRoomDurableObject extends DurableObject {
     return at ? this.ctx.storage.setAlarm(Math.max(at, now + 1)) : this.ctx.storage.deleteAlarm();
   }
 
-  // Pemain yang masih punya socket lain (tab lain, atau sudah tersambung lagi) tidak keluar.
+  // A player who still has another socket (another tab, or already connected again) does not leave.
   mahjongLeave(ws, room, playerId, gone) {
     if (this.ctx.getWebSockets(playerId).some((s) => s !== ws)) return;
     leaveMahjong(room, playerId, Date.now(), gone);
@@ -676,7 +676,7 @@ export class GameRoomDurableObject extends DurableObject {
 
   mahjongMessage(ws, room, playerId, data) {
     if (data?.type === 'leave') return this.mahjongLeave(ws, room, playerId, true);
-    if (data?.type === 'react') { // hanya diteruskan, tidak disimpan
+    if (data?.type === 'react') { // only forwarded, not saved
       const r = reactMahjong(room, playerId, data, Date.now());
       return r && this.broadcast(r);
     }
@@ -748,7 +748,7 @@ export class GameRoomDurableObject extends DurableObject {
       return this.commitGolf(room, golfTick(room, Date.now()));
     }
     if (room.game === 'mahjong') {
-      // Tanpa socket (misalnya setelah deploy), room tidur dan tidak memasang alarm lagi.
+      // Without a socket (for example after a deploy), the room sleeps and sets no new alarm.
       if (!this.ctx.getWebSockets().length) for (const p of [...room.players, ...room.waiting]) if (!p.bot) leaveMahjong(room, p.id, Date.now());
       mahjongTick(room, Date.now());
       return this.commitMahjong(room);
