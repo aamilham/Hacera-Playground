@@ -21,7 +21,7 @@ export function createMahjongRoom(code, seed = null) {
     status: 'lobby', // lobby | playing | over
     phase: null, // deal | turn | claim | result (when status is playing)
     hostId: null, players: [], waiting: [], match: 0, round: 0, first: 0, turn: 0, step: 0,
-    wall: [], back: 0, mark: null, jokers: [], drawn: null, claim: null, last: null, result: null, log: [], events: 0, ends: 0, slept: 0
+    wall: [], back: 0, mark: null, jokers: [], drawn: null, claim: null, last: null, result: null, log: [], events: 0, ends: 0, again: 0, slept: 0
   };
 }
 
@@ -115,11 +115,11 @@ export function leaveMahjong(room, id, now, gone = false) {
   tick(room, now);
 }
 
-// A person comes back: give the full time when it is their turn, and never less than before (they can have taken extra time).
+// A person comes back: give the full time when it is their turn, but only one time in a turn, so nobody can stall with a reload. Never less than before (they can have taken extra time).
 function back(room, p, now) {
   p.gone = false;
   const s = room.players.indexOf(p);
-  if (room.phase === 'turn' && room.turn === s) room.ends = room.solo ? 0 : Math.max(room.ends, now + limits(room)[0]);
+  if (room.phase === 'turn' && room.turn === s && room.again !== room.step) { room.again = room.step; room.ends = room.solo ? 0 : Math.max(room.ends, now + limits(room)[0]); }
 }
 
 // A person is away: a bot plays the seat at once.
@@ -321,7 +321,8 @@ function drawTurn(room, s, now, fromBack = false) {
 function turnOptions(room, s) {
   const p = room.players[s];
   if (room.drawn === null) return { win: false, kong: [] };
-  const four = [...new Set(p.hand)].filter((t) => !room.jokers.includes(t)).filter((t) => p.hand.filter((x) => x === t).length === 4 || (p.hand.includes(t) && p.melds.some((m) => m.k === 'pong' && m.t[0] === t)));
+  // A kong needs a new tile from the wall.
+  const four = [...new Set(room.wall.length ? p.hand : [])].filter((t) => !room.jokers.includes(t)).filter((t) => p.hand.filter((x) => x === t).length === 4 || (p.hand.includes(t) && p.melds.some((m) => m.k === 'pong' && m.t[0] === t)));
   return { ...canWin(room, s, p.hand, true), kong: four.sort((a, b) => a - b) };
 }
 
@@ -366,7 +367,7 @@ function ask(room, from, t, added, now) {
   for (let i = 1; i < SEATS; i++) {
     const s = right(from, i), { hand, passed } = room.players[s], n = hand.filter((x) => x === t).length;
     const plain = hand.filter((x) => !room.jokers.includes(x)), free = plain.length > 2; // jokers stay in the hand, and one other tile must be left to discard
-    const o = { win: !passed.includes(t) && canWin(room, s, [...hand, t], false).win, pong: !added && n >= 2 && free, kong: !added && n === 3, chow: added || i !== 1 || !free ? [] : chows(plain, t) };
+    const o = { win: !passed.includes(t) && canWin(room, s, [...hand, t], false).win, pong: !added && n >= 2 && free, kong: !added && n === 3 && room.wall.length > 0, chow: added || i !== 1 || !free ? [] : chows(plain, t) };
     if (o.win || o.pong || o.chow.length) asks[s] = o;
   }
   room.claim = { t, from, added, asks, answers: {}, min: now + TIME.hold };
@@ -418,7 +419,7 @@ function finish(room, s, now, { how = 'draw', from, t = room.drawn } = {}) {
     const p = room.players[s];
     if (how === 'discard') { room.players[from].discards.pop(); p.hand.push(t); }
     if (how === 'kong') { const m = room.players[from].melds.find((q) => q.added && q.t[0] === t); m.t.pop(); m.k = 'pong'; m.added = false; p.hand.push(t); }
-    p.wins += 1; if (from !== undefined) room.players[from].fed += 1;
+    p.wins += 1; if (from !== undefined && orama(room)) room.players[from].fed += 1; // only the competitive mode uses it for the standings
     room.result = { s, how, from, t, by: how === 'draw' ? room.drawnBy : undefined, ...winPoints(room, s, how, from) };
   } else room.result = { s: null, gain: [0, 0, 0, 0] };
   // Competitive mode: every kong counts, also without a win.

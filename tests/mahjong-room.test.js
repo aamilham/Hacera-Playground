@@ -108,7 +108,7 @@ test('empty wall: a draw without a point, also when the last tile is a flower', 
     assert.equal(x.room.phase, 'result'); assert.equal(x.room.result.s, null); assert.deepEqual(x.room.players.map((p) => p.points), [0, 0, 0, 0]);
     assert.equal(x.p(1).flowers.length, wall ? 1 : 0); assert.ok(!x.p(1).hand.some(isFlower));
   }
-  const k = table(['1111m 258p 369s 123z 9m'], { wall: '' }); k.act('a', 'kong', { tile: 0 }); assert.equal(k.room.result.s, null, 'no tile for the kong');
+  const k = table(['1111m 258p 369s 123z 9m'], { wall: '' }); assert.deepEqual(k.see('a').me.can.kong, [], 'a kong needs a new tile from the wall'); assert.equal(k.act('a', 'kong', { tile: 0 }).ok, false);
 });
 
 test('chow: only from the player before you, and only runs', () => {
@@ -344,7 +344,7 @@ test('competitive: the points of an own draw, of a discard, of an added kong, an
   assert.deepEqual(points(y), [0, 7, 42, 7], 'the player who threw it gets nothing, and nobody loses points'); assert.deepEqual(y.room.players.map((p) => p.fed), [1, 0, 0, 0]);
   const z = compete(['258p 369s 123z 9m 1m', '', '23m 123p 456p 789p 11z'], { melds: [[pong(0)]] }); z.act('a', 'kong', { tile: 0 }); z.act('c', 'win'); z.next();
   assert.equal(z.room.result.how, 'kong'); assert.deepEqual(z.room.result.kongs, [0, 0, 0, 0], 'a kong that somebody takes does not count'); assert.equal(z.room.result.gain[0], 0); assert.equal(z.room.result.gain[2], 6 * z.room.result.gain[1]);
-  const e = compete(['1111m 258p 369s 123z 9m'], { wall: '', melds: [[], [kong('4444z')]] }); e.act('a', 'kong', { tile: 0 }); assert.equal(e.room.result.s, null); assert.deepEqual(points(e), [6, 3, 0, 0], 'kongs count without a winner');
+  const e = compete(['258p 369s 1234z 9m'], { wall: '', melds: [[kong('1111m', true)], [kong('4444z')]] }); e.act('a', 'discard', { tile: 8 }); e.next(); assert.equal(e.room.result.s, null); assert.deepEqual(points(e), [6, 3, 0, 0], 'kongs count without a winner');
 });
 
 test('competitive: a joker is never thrown, never goes in an open set, and a hand of only jokers wins', () => {
@@ -381,6 +381,7 @@ test('competitive: 15 s more, 2 times in a game, only in the own turn', () => {
   x.act('b', 'more_time'); for (const step of [undefined, null, '1', x.room.step - 1]) x.act('a', 'more_time', { step }); assert.equal(x.room.ends, at);
   x.act('a', 'more_time'); assert.equal(x.see('b').ends, at + TIME.more); assert.equal(x.see('a').me.extra, 1); assert.ok(!('extra' in x.see('b').players[0]));
   leaveMahjong(x.room, 'a', x.now); x.join('a'); assert.equal(x.room.ends, x.now + 8000); assert.equal(x.see('a').me.extra, 1, 'a reload gives none back');
+  { const { ends } = x.room; x.now += 5000; x.join('a'); assert.equal(x.room.ends, ends, 'a second reload in the same turn gives no new time'); x.now -= 5000; }
   x.act('a', 'more_time'); x.act('a', 'more_time'); assert.equal(x.room.ends, x.now + 8000 + TIME.more); x.act('a', 'discard', { tile: 4 }); x.act('b', 'more_time'); assert.equal(x.p(1).extra, 2, 'not for an answer');
   const y = table(['19p 19s 1234567z 159m']); y.act('a', 'more_time'); assert.equal(y.room.ends, y.now + TIME.turn, 'not in the relaxed mode');
   const z = compete(['19p 19s 123456z 159m 2p']); z.room.solo = true; z.room.ends = 0; z.act('a', 'more_time'); assert.deepEqual([z.room.ends, z.p(0).extra], [0, 2], 'solo has no limit');

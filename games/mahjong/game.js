@@ -1,11 +1,11 @@
 // Mahjong Kampung client: screens, controls, help, and the match flow. The room logic runs in a Worker (online or local).
 import { RoomSocketClient, createOnlineRoom } from '/shared/network.js';
 import { getOrCreatePlayerId, getSavedNickname, getWorkerBaseUrl, setSavedNickname } from '/shared/config.js';
-import { byRank, nameOf, waits } from './engine.js';
+import { byRank, nameOf } from './engine.js';
 import { BOTS, advise, unseen } from './bots.js';
 import { EMOJI, SAY, THROW, botReact, reactText } from './emotes.js';
 import { tileHtml } from './faces.js';
-import { MIN, ROWS, contextOf, oramaWaits } from './orama.js';
+import { MIN, ROWS, waitsFor } from './orama.js';
 import { View } from './view.js';
 import * as sound from './audio.js';
 import { showPoints, tutorial } from './tutorial.js';
@@ -294,12 +294,6 @@ $('actRow').onclick = (e) => {
 // ---------- Help for beginners ----------
 
 let tipKey = '', tipped = null;
-// The missing tiles of a hand that waits for 1 tile: [{ t, hu: points from a discard, self: points from the wall }]. tile: the lifted tile, or null. In the relaxed mode, hu and self are 1.
-function waitsFor(r, tile = null) {
-  const hand = tile === null ? r.me.hand : without(r.me.hand, tile), melds = r.players[r.you].melds;
-  if (r.mode !== 'orama') return waits(hand, melds.length).map((t) => ({ t, hu: 1, self: 1 }));
-  return oramaWaits(hand, melds, contextOf(r), MIN[r.level]).map((w) => (tile === null && r.me.passed.includes(w.t) ? { ...w, hu: 0 } : w));
-}
 let waitKey = '', waiting = [];
 function missing(r, tile) {
   const key = `${r.match} ${r.round} ${r.me.hand} ${tile} ${r.players[r.you].melds.length} ${r.me.passed}`;

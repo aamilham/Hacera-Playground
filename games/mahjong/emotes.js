@@ -24,6 +24,6 @@ const pick = (list, r) => list[Math.floor(r() * list.length)];
 /** What a bot does: { text } or { text, to } for a throw, or null. foe: the player who caused it. */
 export function botReact(name, why, rand, foe) {
   if (!LINES[name] || rand() > CHANCE[why]) return null;
-  if (foe !== undefined && rand() < ({ thrown: 0.6, lose: 0.5, robbed: 0.35 }[why] || 0)) return { text: pick(THROW.slice(0, 3).concat('🥚'), rand), to: foe };
+  if (foe !== undefined && rand() < ({ thrown: 0.6, lose: 0.5, robbed: 0.35 }[why] || 0)) return { text: pick(THROW.slice(0, 3), rand), to: foe };
   return { text: pick(LINES[name][why], rand) };
 }
