@@ -115,11 +115,11 @@ export function leaveMahjong(room, id, now, gone = false) {
   tick(room, now);
 }
 
-// A person comes back: give the full time when it is their turn.
+// A person comes back: give the full time when it is their turn, and never less than before (they can have taken extra time).
 function back(room, p, now) {
   p.gone = false;
   const s = room.players.indexOf(p);
-  if (room.phase === 'turn' && room.turn === s) room.ends = room.solo ? 0 : now + limits(room)[0];
+  if (room.phase === 'turn' && room.turn === s) room.ends = room.solo ? 0 : Math.max(room.ends, now + limits(room)[0]);
 }
 
 // A person is away: a bot plays the seat at once.
@@ -225,7 +225,7 @@ export function reactMahjong(room, id, data, now) {
 
 /** Returns false when the mode or the level does not exist. */
 export function setMode(room, mode, level = 'pemula') {
-  if (!['santai', 'orama'].includes(mode) || !Object.hasOwn(MIN, level)) return false;
+  if (!['santai', 'orama'].includes(mode) || !Object.keys(MIN).includes(level)) return false;
   room.mode = mode; room.level = level;
   return true;
 }
@@ -466,7 +466,7 @@ function playFor(room, now) {
   const s = room.turn, p = room.players[s];
   if (active(p) && room.drawn !== null && !room.jokers.includes(room.drawn)) { const t = room.drawn; timeout(p); return discard(room, s, t, now); }
   if (active(p)) timeout(p);
-  if (human(p)) p.seen = p.auto; // others see it only now. A missed discard would tell them who was asked.
+  else if (human(p)) p.seen = p.auto; // others see it only now. A missed discard would tell them who was asked.
   const d = botTurn(seatView(room, s, 0), styleOf(p.bot && p.name), () => rand(room)), can = turnOptions(room, s);
   if (d.type === 'win' && can.win) return finish(room, s, now);
   if (d.type === 'kong' && can.kong.includes(d.tile)) return kong(room, s, d.tile, now);

@@ -4,6 +4,7 @@ import { BOTS as GOLF_BOTS } from '../games/golf/bots.js';
 import { BOTS, advise, botClaim, botTurn, styleOf, unseen } from '../games/mahjong/bots.js';
 import { THROW, botReact, reactText } from '../games/mahjong/emotes.js';
 import { isFlower } from '../games/mahjong/engine.js';
+import { waitsFor } from '../games/mahjong/orama.js';
 import { TIME, actMahjong, census, createMahjongRoom, joinMahjong, leaveMahjong, nextDeadline, reactMahjong, tick, viewFor } from '../games/mahjong/room.js';
 
 const T0 = 1_000_000;
@@ -286,6 +287,7 @@ test('reactions: fixed list, a target for a throw, and at most 4 in 6 s', () => 
 test('help: the tip is a tile of the hand with a reason, and unseen tiles count only what the player sees', () => {
   const x = table(['123m 55p 123456s 34p 9m']), tip = advise(x.see('a')); assert.deepEqual(tip, { tile: 8, why: 'habis ini tinggal 1 ubin!' });
   assert.equal(advise(table(['19m 45m 456p 456s 77s 3z 2z']).see('a')).tile >= 27, true, 'a lonely wind first');
+  assert.deepEqual([waitsFor(x.see('a'), 8), waitsFor(x.see('a'))], [T('25p').map((t) => ({ t, hu: 1, self: 1 })), []], 'the missing tiles after this discard'); assert.deepEqual(waitsFor(compete(['123m 55p 123456s 34p 7z']).see('a'), J), [], 'a joker cannot go');
   const left = unseen(x.see('a')); assert.equal(left[T('5p')[0]], 2); assert.equal(left[T('9m')[0]], 3); assert.equal(left[T('7z')[0]], 4);
   x.p(1).melds = [{ k: 'kong', closed: true, t: T('7777z') }]; assert.equal(unseen(x.see('a'))[T('7z')[0]], 4, 'a concealed kong of another player is not visible'); assert.equal(unseen(x.see('b'))[T('7z')[0]], 0);
 });
@@ -297,4 +299,109 @@ test('styles: Zidane keeps his hand closed, Haaland takes every pong and kong, M
   assert.equal(says('Haaland', ...pongs), 'pong'); assert.equal(says('Haaland', '55m 5m 1289p 147s 123z', '5m', { pong: true, kong: true }), 'kong'); assert.equal(says('Zidane', ...pongs), 'pass'); assert.equal(says('Mbappe', ...runs), 'chow'); assert.equal(says('Zidane', ...runs), 'pass'); assert.equal(says('Ronaldo', ...runs), 'pass');
   for (const b of BOTS) { assert.equal(says(b.name, '46m 123p 456p 789p 11z', '5m', { win: true, chow: [T('46m')] }), 'win'); assert.equal(botTurn({ ...view('123m 55p', '1z', {}), me: { hand: T('123m 55p'), can: { win: true, kong: [] } } }, styleOf(b.name)).type, 'win'); }
   assert.deepEqual(BOTS.map((b) => styleOf(b.name).think[0]).indexOf(500), 3, 'Mbappe is the fastest'); assert.ok(BOTS.every((b) => styleOf(b.name).think[1] >= styleOf('Mbappe').think[1]));
+});
+
+// ---------- Competitive mode ----------
+
+// The same table in the competitive mode, in game 1. Seat 0 is east, and the joker is the white dragon (7z).
+function compete(hands, { level = 'pemula', jokers = '7z', ...o } = {}) {
+  const x = table(hands, o), r = x.room;
+  Object.assign(r, { mode: 'orama', level, first: 0, mark: T('6z')[0], jokers: T(jokers), ends: x.now + (level === 'pemula' ? 8000 : 5000) });
+  for (const p of r.players) p.extra = 2;
+  return x;
+}
+const points = (x) => x.room.players.map((p) => p.points), J = T('7z')[0];
+
+test('competitive: only the host sets the mode, never during a match, and bad data changes nothing', () => {
+  const x = setup(['a', 'b']), mode = () => [x.room.mode, x.room.level];
+  assert.equal(x.act('b', 'set_mode', { mode: 'orama' }).ok, false);
+  for (const d of [{}, { mode: null }, { mode: ['orama'] }, { mode: 'constructor' }, { mode: 'orama', level: null }, { mode: 'orama', level: 'toString' }, { mode: 'orama', level: ['lanjutan'] }, { mode: 'orama', level: 5 }]) assert.equal(x.act('a', 'set_mode', d).ok, false);
+  assert.deepEqual(mode(), ['santai', 'pemula']); assert.equal(x.see('b').games, 0);
+  assert.ok(x.act('a', 'set_mode', { mode: 'orama' }).ok); assert.deepEqual(mode(), ['orama', 'pemula']); assert.deepEqual(x.see('b').limit, [8000, 5000]);
+  assert.ok(x.act('a', 'set_mode', { mode: 'orama', level: 'lanjutan' }).ok); assert.deepEqual([x.see('b').level, x.see('b').games, ...x.see('b').limit], ['lanjutan', 8, 5000, 3000]);
+  x.act('a', 'start_game'); assert.equal(x.act('a', 'set_mode', { mode: 'santai' }).ok, false); x.act('a', 'end_match'); x.act('a', 'back_to_lobby'); assert.deepEqual(mode(), ['orama', 'lanjutan'], 'the same mode for the next match');
+});
+
+test('competitive: the marker opens after the deal, nobody can take it, and flower jokers stay in the hand', () => {
+  let flowers = 0;
+  for (let seed = 0; seed < 200; seed++) {
+    const x = setup(['a', 'b', 'c', 'd'], seed); x.act('a', 'set_mode', { mode: 'orama' }); x.act('a', 'start_game'); const r = x.room, taken = r.players.reduce((n, p) => n + p.flowers.length, 0);
+    assert.deepEqual(census(r), ALL); assert.equal(r.wall.length, 144 - 53 - 1 - taken); assert.equal(r.ends, T0 + TIME.deal + TIME.joker + taken * TIME.flower);
+    assert.deepEqual(x.see('b').joker, { mark: r.mark, tiles: r.jokers }); assert.deepEqual(kinds(r).slice(0, 2), ['deal', 'joker']);
+    for (const p of r.players) { assert.ok(!p.flowers.some((t) => r.jokers.includes(t))); assert.ok(!p.hand.some((t) => isFlower(t) && !r.jokers.includes(t))); if (p.hand.some(isFlower)) flowers++; }
+  }
+  assert.ok(flowers > 5);
+  const x = compete(['19m 19p 19s 123456z 5m 2p'], { wall: '5f 1f 3p 2p', jokers: '1234f' }); x.act('a', 'discard', { tile: 4 }); x.next();
+  assert.deepEqual([x.p(1).flowers, x.room.drawn, x.room.wall], [T('5f'), T('2p')[0], T('1f 3p')], 'a normal flower is replaced'); x.act('b', 'discard', { tile: T('2p')[0] }); x.next();
+  assert.deepEqual([x.p(2).flowers, x.room.drawn], [[], 34], 'a joker is not'); assert.equal(x.act('c', 'discard', { tile: 34 }).ok, false); assert.ok(!JSON.stringify(x.see('a').log).includes('34'));
+});
+
+test('competitive: the points of an own draw, of a discard, of an added kong, and of kongs', () => {
+  const kong = (text, closed) => ({ k: 'kong', t: T(text), ...(closed ? { closed } : { from: 0, got: 0 }) });
+  const x = compete(['123m 456m 789p 234s 55p'], { melds: [[], [kong('3333z', true)], [kong('4444z')]] }); x.act('a', 'win'); // rows 1, 19, 26, 35
+  assert.equal(x.room.result.score.points, 9); assert.equal(x.room.result.score.times, 8); assert.deepEqual(x.room.result.kongs, [0, 6, 3, 0]); assert.deepEqual(points(x), [72, 6, 3, 0]); assert.deepEqual(x.room.result.gain, points(x));
+  const y = compete(['19p 19s 123456z 159m 2p', '', '46m 456m 789p 234s 55p']); y.act('a', 'discard', { tile: 4 }); y.act('c', 'win'); y.next(); // rows 1, 18, 26, 35
+  assert.deepEqual(points(y), [0, 7, 42, 7], 'the player who threw it gets nothing, and nobody loses points'); assert.deepEqual(y.room.players.map((p) => p.fed), [1, 0, 0, 0]);
+  const z = compete(['258p 369s 123z 9m 1m', '', '23m 123p 456p 789p 11z'], { melds: [[pong(0)]] }); z.act('a', 'kong', { tile: 0 }); z.act('c', 'win'); z.next();
+  assert.equal(z.room.result.how, 'kong'); assert.deepEqual(z.room.result.kongs, [0, 0, 0, 0], 'a kong that somebody takes does not count'); assert.equal(z.room.result.gain[0], 0); assert.equal(z.room.result.gain[2], 6 * z.room.result.gain[1]);
+  const e = compete(['1111m 258p 369s 123z 9m'], { wall: '', melds: [[], [kong('4444z')]] }); e.act('a', 'kong', { tile: 0 }); assert.equal(e.room.result.s, null); assert.deepEqual(points(e), [6, 3, 0, 0], 'kongs count without a winner');
+});
+
+test('competitive: a joker is never thrown, never goes in an open set, and a hand of only jokers wins', () => {
+  const x = compete(['19p 19s 12345z 159m 77z', '46m 77z', '55m 77z', '258p 147s 1112223z'], { melds: [[], [pong(9), pong(10), pong(11)], [pong(12), pong(13), pong(14)]] });
+  assert.equal(x.act('a', 'discard', { tile: J }).ok, false); assert.equal(x.act('a', 'kong', { tile: J }).ok, false); x.act('a', 'discard', { tile: 4 });
+  for (const id of ['b', 'c']) assert.deepEqual(x.see(id).me.can, { win: true, pong: false, kong: false, chow: [], t: 4, from: 0 }, 'a set would leave only jokers');
+  // 3 equal tiles and a joker: after the kong, only the joker and the new tile are left.
+  const y = compete(['19p 19s 12345z 159m 6p', '555m 7z'], { level: 'lanjutan', wall: '1p 7z', melds: [[], [pong(9), pong(10), pong(11)]] }); y.act('a', 'discard', { tile: 4 }); y.act('b', 'kong'); y.next();
+  assert.deepEqual(y.p(1).hand, [J, J]); assert.equal(y.see('b').me.can.win, true); y.next(); assert.equal(y.room.result.s, 1, 'the time ends: the hand still wins'); assert.equal(y.room.result.score.rows.some((r) => r.no === 27), true);
+  // The time ends and the drawn tile is a joker: another tile goes. The others do not notice that this person missed an answer before.
+  const z = compete(['19p 19s 1234z 1589m 7z'], { wall: '1p 2p 3p' }); z.p(0).slow = 1; const seen = JSON.stringify(z.see('b').players[0].auto); z.next();
+  assert.ok(z.p(0).hand.includes(J)); assert.ok(z.p(0).discards[0] !== J && z.p(0).discards.length === 1); assert.equal(z.p(0).auto, true); assert.equal(JSON.stringify(z.see('b').players[0].auto), seen);
+});
+
+test('competitive: a complete hand with too few points does not win in "lanjutan", and only the own player knows it', () => {
+  const hand = '123m 456m 55p 34s 7z', x = compete([hand], { level: 'lanjutan', melds: [[pong(28)]] }), { can } = x.see('a').me; // rows 17, 25
+  assert.deepEqual(can, { win: false, low: 2, kong: [] }); assert.equal(x.act('a', 'win').ok, false); assert.ok(!JSON.stringify(['b', 'c', 'd'].map(x.see)).includes('"low"'));
+  assert.equal(compete([hand], { melds: [[pong(28)]] }).see('a').me.can.win, true, 'no minimum in "pemula"');
+  const y = compete(['19p 19s 123456z 159m 2p', '', '46m 123p 55p 34s 7z'], { level: 'lanjutan', melds: [[], [], [pong(28)]] }); y.act('a', 'discard', { tile: 4 }); assert.equal(y.see('c').me.can, null, 'also not from a discard');
+});
+
+test('competitive: a player who lets a win go cannot win with the same tile before the own next discard', () => {
+  const x = compete(['19p 19s 123456z 159m 2p', '19p 19s 12345z 159m 2s', '46m 456m 789p 234s 55p', '19p 19s 12345z 159m 2s'], { wall: '1z 1z 1z 1z 1z 1z' }), hu = (t) => waitsFor(x.see('c')).find((w) => w.t === t).hu;
+  assert.equal(hu(4), 7); x.act('a', 'discard', { tile: 4 }); const before = JSON.stringify(['a', 'b', 'd'].map(x.see)); assert.equal(x.act('c', 'pass').only, true);
+  assert.equal(JSON.stringify(['a', 'b', 'd'].map(x.see)), before); x.next(); assert.deepEqual(x.see('c').me.passed, [4]); assert.equal(hu(4), 0); assert.ok(waitsFor(x.see('c'))[0].self > 0, 'the own draw still wins');
+  assert.ok(!('passed' in x.see('a').players[2])); assert.deepEqual(x.see('a').me.passed, []);
+  x.act('b', 'discard', { tile: 4 }); assert.deepEqual([x.see('c').me.can.win, x.see('c').me.can.chow.length], [false, 1], 'the same tile again, only for a run'); x.next(); x.act('c', 'discard', { tile: 27 }); assert.deepEqual(x.see('c').me.passed, []); x.next();
+  x.act('d', 'discard', { tile: 4 }); assert.equal(x.see('c').me.can.win, true);
+  const y = compete(['19p 19s 123456z 159m 2p', '', '46m 456m 789p 234s 55p']); y.act('a', 'discard', { tile: 4 }); y.next(); assert.deepEqual(y.see('c').me.passed, [4], 'no answer lets the win go too');
+});
+
+test('competitive: 15 s more, 2 times in a game, only in the own turn', () => {
+  const x = compete(['19p 19s 123456z 159m 2p']), at = x.room.ends; assert.equal(x.see('a').me.extra, 2);
+  x.act('b', 'more_time'); for (const step of [undefined, null, '1', x.room.step - 1]) x.act('a', 'more_time', { step }); assert.equal(x.room.ends, at);
+  x.act('a', 'more_time'); assert.equal(x.see('b').ends, at + TIME.more); assert.equal(x.see('a').me.extra, 1); assert.ok(!('extra' in x.see('b').players[0]));
+  leaveMahjong(x.room, 'a', x.now); x.join('a'); assert.equal(x.room.ends, x.now + 8000); assert.equal(x.see('a').me.extra, 1, 'a reload gives none back');
+  x.act('a', 'more_time'); x.act('a', 'more_time'); assert.equal(x.room.ends, x.now + 8000 + TIME.more); x.act('a', 'discard', { tile: 4 }); x.act('b', 'more_time'); assert.equal(x.p(1).extra, 2, 'not for an answer');
+  const y = table(['19p 19s 1234567z 159m']); y.act('a', 'more_time'); assert.equal(y.room.ends, y.now + TIME.turn, 'not in the relaxed mode');
+  const z = compete(['19p 19s 123456z 159m 2p']); z.room.solo = true; z.room.ends = 0; z.act('a', 'more_time'); assert.deepEqual([z.room.ends, z.p(0).extra], [0, 2], 'solo has no limit');
+});
+
+test('competitive: 8 games with the winds, a late person, the final standings, and the lobby', () => {
+  const x = setup(['a']); x.act('a', 'set_mode', { mode: 'orama', level: 'lanjutan' }); x.act('a', 'start_game'); x.p(0).auto = true; const { first } = x.room;
+  for (let g = 1; g <= 8; g++) {
+    x.until('result'); const v = x.see('a'); assert.deepEqual([v.round, v.wind, v.first], [g, g > 4 ? 1 : 0, (first + g - 1) % 4]); assert.deepEqual(census(x.room), ALL);
+    if (g === 3) assert.ok(x.join('b').ok); if (g === 4) assert.deepEqual([x.see('b').you, x.p(x.see('b').you).extra], [x.see('b').you, 2]); if (g === 8) x.join('c');
+    x.p(0).slow = 0; x.next();
+  }
+  assert.equal(x.room.status, 'over'); const v = x.see('b'); assert.equal(v.result, null); assert.ok(v.players.some((p) => p.points > 0)); assert.equal(x.act('a', 'win').ok, false);
+  x.next(); assert.equal(x.room.status, 'lobby'); assert.deepEqual(x.room.players.map((p) => [p.name, p.points]), [['P-a', 0], ['P-b', 0], ['P-c', 0]]); assert.deepEqual([x.room.mode, x.see('a').joker], ['orama', null]);
+  x.act('a', 'start_game'); x.act('a', 'end_match'); assert.equal(x.room.status, 'over'); assert.ok(x.act('a', 'start_game').ok); assert.equal(x.room.round, 1);
+});
+
+test('competitive: the bots and the tip follow the points', () => {
+  const cheap = compete(['123m 456m 55p 34s 7z'], { level: 'lanjutan', melds: [[pong(28)]] }).see('a'); // complete, but only 2 points
+  for (const b of BOTS) { const d = botTurn(cheap, styleOf(b.name)); assert.equal(d.type, 'discard'); assert.notEqual(d.tile, J); }
+  for (const b of BOTS) assert.equal(botTurn(compete(['123m 456m 789p 234s 55p'], { level: 'lanjutan' }).see('a'), styleOf(b.name)).type, 'win');
+  assert.deepEqual(advise(compete(['1135689m 158p 269s 7z']).see('a')).why, 'kejar satu jenis angka'); assert.equal(advise(compete(['1122m 3355p 88s 4z 9s 77z']).see('a')).tile === J, false);
+  const v = compete(['19p 19s 123456z 159m 2p', '55m 1289p 147s 1234z', '', '46m 1289p 147s 1234z']); v.act('a', 'discard', { tile: 4 }); assert.equal(botClaim(v.see('b'), styleOf('Zidane')).type, 'pass');
 });

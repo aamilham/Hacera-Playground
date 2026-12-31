@@ -65,12 +65,31 @@ test('jokers: a pair, a trio, 4 jokers, and the choice of the best way', () => {
   assert.deepEqual(r.groups.flat().sort((a, b) => a - b), [...full].sort((a, b) => a - b));
 });
 
+test('jokers: a pair or a trio of jokers completes the big rows of dragons and winds, and still counts itself', () => {
+  assert.deepEqual(rows(score('222z 333z 444z 234m JJ', { seat: 0 })), { 3: 3, 12: 25, 18: 1, 27: 10 });
+  assert.deepEqual(rows(score('66z 777z 234m 678p JJJ')), { 6: 3, 18: 1, 21: 1, 28: 20 });
+  assert.deepEqual(rows(score('666z 777z 234m 99p JJJ')), { 9: 20, 18: 1, 28: 20 });
+  assert.deepEqual(rows(score('111z 222z 333z 55z JJJ')), { 10: 20, 13: 30, 18: 1, 28: 20 });
+  assert.deepEqual(rows(score('1133m 2255p 77s 11z JJ')), { 7: 10, 18: 1, 27: 10 }); // the table does not exclude row 27 for 7 pairs
+  assert.deepEqual(rows(score('1133m 2255p 77s 1z 2z JJ')), { 7: 10, 18: 1, 25: 2 });
+});
+
+test('jokers: 13 orphans, 9 gates, and flower tiles as jokers', () => {
+  assert.deepEqual(rows(score('19m 19p 1s 1234567z JJ')), { 14: 30, 18: 1, 25: 2 });
+  assert.equal(score('19m 19p 1s 1234567z JJ', { melds: ['555p'] }), null);
+  assert.deepEqual(rows(score('111234678999m JJ')), { 15: 30, 18: 1, 27: 10, 35: 2 }); // the pair of jokers is 5 5
+  assert.deepEqual(rows(score('111456789999m JJ')), { 4: 3, 15: 30, 18: 1, 25: 2, 35: 2 }); // the jokers are 2 and 3, so they are not a pair
+  const r = oramaScore([...T('234m 456m 678p 55p'), 34, 36, 37], [], { jokers: BLACK, flowers: [38], seat: 0, table: 0, self: true });
+  assert.deepEqual(rows(r), { 19: 3, 28: 20, 30: 1, 31: 1 }); assert.deepEqual(r.groups.at(-1), [34, 36, 37]);
+});
+
 test('flowers count for the winner', () => {
   const f = (flowers, seat = 0) => { const { 18: closed, 26: none, ...rest } = rows(score('123m 456m 789p 234s 55z', { flowers, seat })); return rest; };
   assert.deepEqual(f([38, 39]), { 30: 2, 31: 1 });
   assert.deepEqual(f([34, 38]), { 30: 1, 31: 2 });
   assert.deepEqual(f(BLACK), { 32: 3 });
-  assert.deepEqual(f([...RED, 35], 1), { 31: 1, 33: 7 });
+  assert.deepEqual(f([...RED, 35], 1), { 33: 7 }); // row 31 does not count with row 32 or 33, also not for a flower of the other color
+  assert.deepEqual(f([...BLACK, 38]), { 30: 1, 32: 3 });
   assert.deepEqual(f([...RED, ...BLACK]), { 34: 10 });
   assert.deepEqual(rows(score('147m 258p 36s 123456z', { flowers: [...RED, ...BLACK], self: true })), { 19: 3, 34: 10 }); // 8 flowers win without a complete hand
 });
