@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#0b0a12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='2' width='20' height='28' rx='4' fill='%230f7a3d'/%3E%3Crect x='6' y='2' width='20' height='25' rx='4' fill='%23fbf3df'/%3E%3Cpath d='M16 6v17M10 10h12v7H10z' fill='none' stroke='%23c8202b' stroke-width='3'/%3E%3C/svg%3E" />
+  <title>Mahjong Kampung — Hacera Playground</title>
+  <meta name="description" content="Mahjong 3D di pos ronda. Aturan gampang, suasana santai. Main lawan bot atau online bareng teman." />
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <link rel="stylesheet" href="/games/mahjong/style.css" />
+</head>
+<body>
+  <canvas id="view" aria-label="Meja mahjong di pos ronda"></canvas>
+
+  <div id="hud" hidden>
+    <div class="top">
+      <button id="menuBtn" class="round-btn" type="button" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+      <ol id="rivals"></ol>
+    </div>
+    <div class="info"><span id="roundInfo"></span><div class="net" role="img" hidden></div></div>
+    <div id="endFront" class="end">Depan</div><div id="endBack" class="end rear">Belakang</div>
+    <div id="banner" role="status"></div>
+    <div id="dock">
+      <div id="acts" hidden><div id="actInfo"></div><div id="actRow"></div><div class="time"><i></i></div></div>
+      <div id="mine"><div id="mePlate"><span id="meName"></span><span id="turnNote"></span></div><div id="hint" role="status"></div></div>
+    </div>
+    <div id="hand" role="group" aria-label="Ubin kamu"></div>
+    <div id="tipMark" hidden>💡</div>
+    <button id="skipBtn" type="button" hidden>Lewati</button>
+  </div>
+
+  <div id="says" aria-live="polite"></div>
+  <button id="reactBtn" class="round-btn" type="button" aria-label="Reaksi" aria-expanded="false" hidden>😜</button>
+  <div id="tray" role="group" aria-label="Reaksi cepat" hidden></div>
+
+  <section id="home" class="screen">
+    <a class="portal" href="/">← Hacera Playground</a>
+    <div class="hero">
+      <h1><span>Mahjong</span><span>Kampung</span></h1>
+      <p>Malam, kopi hitam, dan ayam tidur. Susun ubinmu, menang dapat telur.</p>
+    </div>
+    <div class="panel">
+      <label class="field"><span>Nama kamu</span><input id="nameInput" type="text" maxlength="14" autocomplete="nickname" placeholder="Nama panggilan" /></label>
+      <button id="soloBtn" class="big" type="button">Main Lawan Bot</button>
+      <button id="createBtn" class="big alt" type="button">Buat Room Online</button>
+      <form id="joinForm" class="join"><input id="codeInput" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" placeholder="KODE ROOM" aria-label="Kode room" /><button type="submit">Gabung</button></form>
+      <p id="homeError" class="error" role="alert" hidden></p>
+    </div>
+    <p class="credit">Dibuat oleh ipan · <button id="homeHelp" type="button">Cara main</button> · <button id="homeSettings" type="button">Pengaturan</button></p>
+  </section>
+
+  <section id="lobby" class="screen" hidden>
+    <header><button id="lobbyBack" class="round-btn" type="button" aria-label="Keluar"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></button><div class="head"><h2>Pos Ronda</h2><div class="net" role="img" hidden></div></div><button id="shareBtn" type="button"></button></header>
+    <div class="push"></div>
+    <div id="seats"></div>
+    <p id="lobbyNote"></p>
+    <button id="startBtn" class="big" type="button">Mulai</button>
+  </section>
+
+  <section id="result" class="sheet" hidden>
+    <header><div><h2 id="resultTitle"></h2><p id="resultHow"></p></div></header>
+    <div id="resultHands"></div>
+    <div class="result-foot"><button id="endBtn" class="link" type="button">Akhiri match</button><button id="nextBtn" class="big" type="button">Lanjut</button></div>
+  </section>
+
+  <section id="over" class="screen" hidden><div class="push"></div><h2>Klasemen Akhir</h2><p id="overNote"></p><ol id="podium"></ol><button id="overBtn" class="big" type="button">Kembali ke Lobby</button><button id="overLeave" class="link" type="button">Keluar</button></section>
+
+  <section id="tutorial" class="screen" hidden><div id="tutStage"></div><h2 id="tutTitle"></h2><p id="tutText"></p><div id="tutDots"></div><div class="tut-actions"><button id="tutSkip" class="link" type="button">Lewati</button><button id="tutNext" class="big" type="button">Lanjut</button></div></section>
+
+  <dialog id="settings"><h2>Pengaturan</h2>
+    <div class="scroll">
+      <h3>Suara dan gambar</h3>
+      <button class="row" type="button" data-set="sound" role="switch"><span>Suara</span><b></b></button>
+      <button class="row" type="button" data-set="music" role="switch"><span>Musik malam</span><b></b></button>
+      <div class="row"><span>Kualitas gambar</span><select id="quality" aria-label="Kualitas gambar"><option value="auto">Otomatis</option><option value="high">Tinggi</option><option value="medium">Sedang</option><option value="low">Rendah</option></select></div>
+      <button class="row" type="button" data-set="still" role="switch"><span>Kurangi gerakan</span><b></b></button>
+      <h3>Bantuan</h3>
+      <button class="row" type="button" data-set="corner" role="switch"><span>Angka di pojok ubin</span><b></b></button>
+      <button class="row" type="button" data-set="sort" role="switch"><span>Urutkan ubin otomatis<small>Kalau mati, geser ubin untuk menyusun sendiri</small></span><b></b></button>
+      <button class="row" type="button" data-set="wait" role="switch"><span>Kabar “Tinggal 1 ubin!”</span><b></b></button>
+      <button class="row" type="button" data-set="tip" role="switch"><span>Saran ubin untuk dibuang 💡</span><b></b></button>
+      <button class="row" type="button" data-set="tutorial" role="switch"><span>Cara main sebelum main</span><b></b></button>
+      <button id="helpBtn" class="row" type="button"><span>Lihat cara main sekarang</span><b>›</b></button>
+      <h3>Lainnya</h3>
+      <button class="row" type="button" data-set="react" role="switch"><span>Reaksi pemain lain</span><b></b></button>
+      <button id="endBtn2" class="row danger" type="button"><span>Akhiri match</span></button>
+      <button id="leaveBtn" class="row danger" type="button"><span>Keluar dari meja</span></button>
+    </div>
+    <button id="closeSettings" class="big" type="button">Tutup</button>
+  </dialog>
+  <div id="toast" role="alert" hidden></div>
+
+  <script type="module" src="/games/mahjong/game.js"></script>
+</body>
+</html>

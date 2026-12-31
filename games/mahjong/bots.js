@@ -1,5 +1,5 @@
 // Bot players. Pure JavaScript. A bot gets the same view as a person in its seat (see viewFor in room.js), never the room itself.
-import { KINDS, countOf, isFlower, isWin, nameOf, outs, suitOf, waits } from './engine.js';
+import { KINDS, countOf, isFlower, outs, suitOf, waits } from './engine.js';
 
 // Every bot follows the same rules. A style changes only what the bot likes and how carefully it looks.
 //   see: counts the tiles on the table     fear: keeps back tiles that others may need     slip: chance to throw the second or third best tile
@@ -95,4 +95,17 @@ export function botClaim(view, style = NORMAL, rand = Math.random) {
     if (v > top) { top = v; best = { type: k, tiles }; }
   }
   return best;
+}
+
+/** The discard tip for a person: the best tile to throw, and why in a few words (Indonesian). It uses only the view of this person. */
+export function advise(view) {
+  const { hand } = view.me, melds = view.players[view.you].melds.length, { list, left } = look(view, styleOf('Messi'), Math.random), { t: tile, d } = list[0], c = countOf(hand);
+  const has = (k) => tile < 27 && [tile - k, tile + k].some((x) => x >= 0 && suitOf(x) === suitOf(tile) && c[x]);
+  const why = d === 0 && waits(without(hand, [tile]), melds).length ? 'habis ini tinggal 1 ubin!'
+    : c[tile] > 1 ? 'kembarannya sudah cukup'
+      : tile >= 27 ? (left[tile] ? 'sendirian, nggak bisa jadi urutan' : 'kembarannya sudah habis')
+        : !has(1) && !has(2) ? 'sendirian, nggak ada temannya'
+          : tile % 9 === 0 || tile % 9 === 8 ? 'di pinggir, susah disambung'
+            : 'paling jauh dari jadi';
+  return { tile, why };
 }
