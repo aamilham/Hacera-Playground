@@ -34,6 +34,14 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
     5. Jalankan `npm test`. Tes memeriksa ukuran file, rute ke lubang, jebakan, dan apakah bot bisa menyelesaikan tiap lubang.
     6. Deploy ulang Worker, karena server juga memakai data lubang.
 
+- **Lewat Tengah Malam** (`games/tengah-malam/`) — dibuat oleh ipan
+  - Nyetir santai 3D dari kursi pengemudi di jalan tol malam hari. Tidak ada misi dan tidak ada game over. Pilih **mobil** atau **motor** yang bisa selap-selip.
+  - Lalu lintas ramai lancar, hujan yang datang dan pergi, jalan layang, dan terowongan. Jalannya berulang setiap 8 km.
+  - Radio dengan 3 stasiun (lo-fi, synthwave, ambient), file musik dari perangkat, atau link ke playlist Spotify yang dibuka di aplikasi Spotify.
+  - Laptop: `W/S` gas dan rem, `A/D` belok, `C` cruise control, `R` ganti radio, `Esc` jeda. HP: miringkan HP atau sentuh layar. Sensor kemiringan hanya jalan lewat HTTPS.
+  - Aturan game ada di `engine.js`, gambar 3D di `scene.js`, suara kendaraan di `sound.js`, dan lagu di `songs.js`.
+  - Memakai Three.js, modul render, dan instrumen musik dari Golf Rusuh. Kalau mengubah `games/golf/render/` atau `games/golf/audio.js`, coba game ini juga. Sumber dan lisensi aset ada di `games/tengah-malam/ASSETS.md`.
+
 ## Struktur Proyek
 
 ```text
