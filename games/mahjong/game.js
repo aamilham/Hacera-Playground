@@ -248,8 +248,8 @@ let tipKey = '', tipped = null;
 function help() {
   const r = room, box = $('hint'), hand = r.me?.hand; let html = '', cls = '';
   view.tip = null;
-  if (r.you < 0) html = '👀 Kamu dapat kursi di ronde berikutnya';
-  else if (r.me.auto) { html = '💤 Bot lagi gantiin kamu. <b>Sentuh layar</b> untuk main lagi'; cls = 'warn'; }
+  if (r.you < 0) html = '<span>👀 Kamu dapat kursi<br>di ronde berikutnya</span>';
+  else if (r.me.auto) { html = '<span>💤 Bot lagi gantiin kamu.<br><b>Sentuh layar</b> untuk main lagi</span>'; cls = 'warn'; }
   else if (r.phase === 'turn' || r.phase === 'claim') {
     const melds = me().melds.length, full = hand.length % 3 === 2, held = view.picked && full ? view.picked.face : null, rest = full ? (held === null ? null : without(hand, held)) : hand;
     const key = `${r.match} ${r.round} ${hand} ${r.wall.n} ${r.players.map((p) => p.discards.length + p.melds.length * 50)}`;
@@ -263,7 +263,7 @@ function help() {
         tipped ||= advise(r); view.tip = view.M.hands[0].findLast((s) => s.face === tipped.tile) || null;
         html = `<span>💡 Buang</span>${tileHtml(tipped.tile)}<span>${store.get('threw') === '1' ? `<b>${nameOf(tipped.tile)}</b><br>${tipped.why}` : '<b>Ketuk 2 kali</b>,<br>atau geser ke atas'}</span>`;
       } else if (r.me.can?.win) html = '🎉 Ubinmu lengkap!';
-      else if (store.get('threw') !== '1') html = 'Ketuk ubin 2 kali, atau geser ke atas, untuk membuang';
+      else if (store.get('threw') !== '1') html = '<span>Ketuk ubin 2 kali, atau geser<br>ke atas, untuk membuang</span>';
     }
   }
   if (box.dataset.k !== html) { box.innerHTML = html; box.dataset.k = html; if (cls === 'ready' && hintCls !== 'ready') { sound.sfx('ready'); view.hut.chicken.wake(1.6); } }

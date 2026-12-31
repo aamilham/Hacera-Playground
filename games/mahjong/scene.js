@@ -144,7 +144,7 @@ export class Hut {
     const wood = '#b08a3e';
     this.rail.add(lit([
       ...pole(96, 0.42, wood, [0, 0, 0], [0, 0, PI / 2]), ...pole(96, 0.34, '#94722f', [0, -3.2, 0], [0, 0, PI / 2]),
-      ...Array.from({ length: 33 }, (_, i) => [cyl(0.2, 0.2, 6, 7), '#8a6a2c', [(i - 16) * 3, -3.2, 0]]), [box(100, 0.7, 16), '#4c351d', [0, -6.6, 6]]
+      ...Array.from({ length: 33 }, (_, i) => [cyl(0.2, 0.2, 6, 7), '#8a6a2c', [(i - 16) * 3, -3.2, 0]]), [box(120, 0.7, 100), '#3a2817', [0, -6.6, 46]]
     ], { cast: true }));
     const batik = canvasTexture(256, 256, (g) => {
       g.fillStyle = '#7a2434'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#e4b768'; g.lineWidth = 5;

@@ -104,24 +104,26 @@ class Bits extends THREE.Points {
 
 // ---------- Layout: where every tile lies. Seats are relative: 0 me, 1 right, 2 opposite, 3 left ----------
 
-const PX = 1.05, PZ = 1.42, WALL = 0.8, RACK = 0.8, SET = 0.88; // distance of discards, and the scale of the wall, the racks, and the sets
+const PX = 1.05, PZ = 1.42, RACK = 0.8, SET = 0.88; // distance of discards, and the scale of the racks and the sets
+// Columns and rows of the discards in front of the player, and of the discards at the sides. Pairs of wall tiles on the long and short sides, and their scale.
+const SHAPES = { wide: [[12, 2], [5, 5], [30, 6], 0.8], tall: [[8, 3], [3, 7], [11, 25], 0.8], short: [[9, 3], [4, 5], [14, 22], 0.7] };
 class Layout {
-  constructor(wide) {
-    this.wide = wide;
-    [this.mid, this.side, this.walls] = wide ? [[12, 2], [5, 5], [30, 6]] : [[8, 3], [3, 7], [11, 25]];
+  constructor(shape) {
+    const wide = shape === 'wide'; this.shape = shape; this.wide = wide;
+    [this.mid, this.side, this.walls, this.wallScale] = SHAPES[shape];
     const hs = this.side[1] * PZ, hm = this.mid[1] * PZ, wm = this.mid[0] * PX, ws = this.side[0] * PX;
     this.Zi = wide ? Math.max(hm + 0.15, hs / 2) : hs / 2 + 0.15 + hm; this.Xi = wide ? wm / 2 + 0.3 + ws : Math.max(wm / 2, ws + 0.3);
     this.midZ = wide ? 0.2 : hs / 2 + 0.15; // edge of the own discards next to the center
-    const depth = WALL * TH;
+    const depth = this.wallScale * TH;
     this.xw = this.Xi + 0.2 + depth / 2; this.zw = this.Zi + 0.2 + depth / 2;
     this.strip = this.Xi + 0.35 + depth; this.X = this.strip + (wide ? 3 * SET * PX : 1.05); // the strip has the hand, sets, and flowers of a side player
     this.Z0 = -(this.Zi + 0.35 + depth + 1.75); // the wall must not hide the sets of the player behind it
     this.Z1 = this.Zi + 0.25 + TH;
   }
   wall(i) {
-    const k = i >> 1, [nx, nz] = this.walls, y = (i % 2 ? 0.5 : 1.5) * TD * WALL, w = WALL * TW;
+    const k = i >> 1, [nx, nz] = this.walls, ws = this.wallScale, y = (i % 2 ? 0.5 : 1.5) * TD * ws, w = ws * TW;
     const at = k < nx ? [(nx / 2 - k - 0.5) * w, this.zw, 0] : k < nx + nz ? [-this.xw, (nz / 2 - (k - nx) - 0.5) * w, 1] : k < nx * 2 + nz ? [(k - nx - nz + 0.5 - nx / 2) * w, -this.zw, 0] : [this.xw, (k - 2 * nx - nz + 0.5 - nz / 2) * w, 1];
-    return { p: V(at[0], y, at[1]), q: at[2] ? Q(PI / 2, 0, PI / 2) : DOWN, s: WALL };
+    return { p: V(at[0], y, at[1]), q: at[2] ? Q(PI / 2, 0, PI / 2) : DOWN, s: ws };
   }
   discard(rel, i, n) {
     const [cols, rows] = rel % 2 ? this.side : this.mid, r = Math.min(rows - 1, Math.floor(i / cols)), c = i - r * cols, last = n - (rows - 1) * cols, width = cols * PX;
@@ -191,7 +193,7 @@ export class View {
     this.tick = this.tick.bind(this); requestAnimationFrame(this.tick);
   }
 
-  blank() { this.M = { wall: [], hands: [[], [], [], []], melds: [[], [], [], []], flowers: [[], [], [], []], discards: [[], [], [], []], drawn: null, open: false, turn: -1, first: 0, show: null }; this.all = []; }
+  blank() { this.M = { wall: [], hands: [[], [], [], []], melds: [[], [], [], []], flowers: [[], [], [], []], discards: [[], [], [], []], drawn: null, open: false, turn: -1, show: null }; this.all = []; }
 
   /** Take all tiles from the table: the match is over. */
   clear() { this.key = ''; this.queue = []; this.steps = null; this.dealing = 0; this.expected = null; this.picked = this.hold = this.tip = null; this.blank(); this.hut.chicken.rest(); }
@@ -213,7 +215,9 @@ export class View {
     if (size === this.size) return;
     this.size = size; this.w = w; this.h = h;
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false);
-    const wide = w > h; if (this.L?.wide !== wide) { this.L = new Layout(wide); this.hut.fit(this.L.X, this.L.Z0, this.L.Z1, wide); }
+    this.grid();
+    const wide = w > h, shape = wide ? 'wide' : (this.rows.bottom - this.rows.sky) / w > 1.15 ? 'tall' : 'short';
+    if (this.L?.shape !== shape) { this.L = new Layout(shape); this.hut.fit(this.L.X, this.L.Z0, this.L.Z1, wide); }
     this.fit(); this.place(0);
   }
 
@@ -236,9 +240,7 @@ export class View {
   // The game camera: the whole table fits between the top bar and the own tiles.
   fit() {
     const { w, h, L } = this, wide = L.wide, cam = new THREE.PerspectiveCamera(wide ? 22 : 30, w / h, 0.5, 700), pitch = wide ? 1.0 : 0.97;
-    this.grid();
-    const style = getComputedStyle(document.documentElement), safe = (k) => parseFloat(style.getPropertyValue(k)) || 0;
-    const top = wide ? 54 : 140 + safe('--st'), bottom = this.rows.top - (wide ? 6 : 57), side = wide ? 8 : 3;
+    const { sky: top, bottom } = this.rows, side = wide ? 8 : 3;
     const pts = [[-L.X, 0, L.Z0 + 0.2], [L.X, 0, L.Z0 + 0.2], [-L.X, 1.1, L.Z0 + 0.2], [L.X, 1.1, L.Z0 + 0.2], ...(wide ? [[-L.X, 0, L.Z1 - 2], [L.X, 0, L.Z1 - 2], [0, 0, L.Z1]] : [[-L.X, 0, L.Z1], [L.X, 0, L.Z1]])].map((p) => V(...p)), aim = V(0, 0, (L.Z0 + L.Z1) / 2);
     let lo = 10, hi = 140, box;
     const see = (d) => {
@@ -276,9 +278,10 @@ export class View {
 
   grid() {
     const { w, h } = this, wide = w > h, css = getComputedStyle(document.documentElement), safe = (k) => parseFloat(css.getPropertyValue(k)) || 0;
-    const per = wide ? 14 : 7, gap = wide ? 3 : 2, apart = 12, room = Math.min(w - safe('--sl') - safe('--sr') - (wide ? 24 : 12), wide ? 900 : 520), tw = Math.min(wide ? h * 0.138 : 70, (room - apart - gap * (per - 1)) / per), th = tw * TH;
+    const per = wide ? 14 : 7, gap = 2, apart = 12, room = Math.min(w - safe('--sl') - safe('--sr') - (wide ? 10 : 12), wide ? 900 : 520), tw = Math.min(wide ? h * 0.138 : 70, (room - apart - gap * (per - 1)) / per), th = tw * TH;
     const line = th + (wide ? 0 : 7), top = h - safe('--sb') - 8 - th - (wide ? 0 : line);
-    this.rows = { per, gap, apart, tw, th, line, top, wide };
+    // The table fits between sky and bottom. A short screen has no room for the things behind the table.
+    this.rows = { per, gap, apart, tw, th, line, top, wide, sky: (wide ? 54 : h < 740 ? 84 : 140) + (wide ? 0 : safe('--st')), bottom: top - (wide ? 6 : 57) };
     document.documentElement.style.setProperty('--hand', `${(h - top + 7).toFixed(1)}px`); // the page puts its buttons above the hand
   }
   /** Place of tile i of n in CSS pixels. apart: the last tile is the drawn one. */
@@ -369,7 +372,7 @@ export class View {
       M.discards[r] = list(p.discards); M.flowers[r] = list(p.flowers); M.melds[r] = p.melds.map((m) => ({ k: m.k, closed: m.closed, t: list(m.t) }));
       M.hands[r] = i === v.you ? list(v.me.hand) : list(v.result ? v.result.hands[i] : Array(p.hand).fill(-1));
     });
-    M.first = v.first; M.open = Boolean(v.result); M.last = v.last ? M.discards[this.rel(v.last.s)].at(-1) : null;
+    M.open = Boolean(v.result); M.last = v.last ? M.discards[this.rel(v.last.s)].at(-1) : null;
     this.mark(v); this.arrange(); this.place(0); this.onEvent('shown', { v });
   }
   mark(v) { const t = v.me?.drawn; this.M.drawn = t === null || t === undefined ? null : this.M.hands[0].findLast((s) => s.face === t) || null; }
@@ -391,7 +394,7 @@ export class View {
     const mine = v.me ? [...v.me.hand] : [], pull = (t) => mine.splice(mine.lastIndexOf(t), 1);
     for (const e of [...events].reverse()) if (e.s === v.you) { if (e.k === 'draw' && e.t !== undefined) pull(e.t); if (e.k === 'flower') mine.push(e.t); if (e.k === 'discard' || e.k === 'chow' || e.k === 'pong' || e.k === 'kong') return this.rebuild(v); }
     if (events.some((e) => !['draw', 'flower'].includes(e.k))) return this.rebuild(v);
-    this.blank(); const M = this.M; M.first = v.first; this.picked = this.hold = null; this.hut.chicken.rest();
+    this.blank(); const M = this.M; this.picked = this.hold = null; this.hut.chicken.rest();
     const hands = [0, 1, 2, 3].map((r) => (this.rel(v.first) === r ? 14 : 13));
     for (let i = 0; i < 144; i++) {
       const a = i * 2.4, k = Math.sqrt(i / 144), s = this.sprite(-1, { p: V(Math.cos(a) * k * (this.L.Xi - 0.6), TD / 2 + (i % 3) * 0.05, Math.sin(a) * k * (this.L.Zi - 0.6)), q: DOWN.clone().premultiply(Q(0, i * 1.7, 0)), s: 1 }); s.at = i; M.wall.push(s);
@@ -501,7 +504,7 @@ export class View {
     const groups = winGroups(hand.map((s) => s.face), melds.length) || [hand.map((s) => s.face)], pool = [...hand], list = [];
     for (const g of groups) { list.push(g.map((t) => pool.splice(pool.findIndex((s) => s.face === t), 1)[0]).filter(Boolean)); }
     const star = hand.findLast((s) => s.face === e.t);
-    M.hands[rel] = list.flat(); M.show = { rel, groups: list, t0: this.clock, star, until: this.clock + 60 };
+    M.hands[rel] = list.flat(); M.show = { rel, groups: list, t0: this.clock, star };
     if (star) { star.edge = 1; star.hue = 0; }
     this.place(0.3); this.hut.chicken.wake(2.4); this.hut.knock = 1.4;
     this.onEvent('win', { ...e, rel });
@@ -513,7 +516,7 @@ export class View {
     const { M, w, h } = this, { groups, t0 } = M.show, wide = w > h, flat = groups.flat(), n = flat.length, rows = wide || n < 8 ? 1 : 2, room = w * 0.94, late = this.clock - t0 > 0.05;
     // Split the groups over the rows.
     const lines = rows === 1 ? [groups] : groups.reduce((a, g) => { const half = a[0].flat().length + g.length <= Math.ceil(n / 2) + 1 && !a[1].length; a[half ? 0 : 1].push(g); return a; }, [[], []]);
-    const most = Math.max(...lines.map((l) => l.flat().length + (l.length - 1) * 0.25)), tw = Math.min(wide ? h * 0.17 : 58, room / (most * 1.04)), cy = h * (wide ? 0.4 : 0.36);
+    const most = Math.max(...lines.map((l) => l.flat().length + (l.length - 1) * 0.25)), tw = Math.min(wide ? h * 0.17 : 58, room / (most * 1.04)), cy = h * (wide ? 0.53 : 0.36);
     let k = 0;
     lines.forEach((l, r) => {
       let x = w / 2 - ((l.flat().length + (l.length - 1) * 0.25) * tw * 1.04) / 2;
@@ -551,7 +554,7 @@ export class View {
     const px = (this.renderer.getPixelRatio() * this.h) / 844, L = this.L, on = this.M.turn >= 0 && this.mode === 'play' && !(this.dealing > this.clock);
     this.hut.update(dt, this.still, px, this.camera.position); this.bits.update(dt, px);
     const k = this.spot.material.uniforms.uK; k.value += ((on ? 0.8 + (this.still ? 0 : Math.sin(this.clock * 4) * 0.2) : 0) - k.value) * Math.min(1, dt * 9); this.spot.visible = k.value > 0.02;
-    if (on && this.spot.rel !== `${this.M.turn}${L.wide}`) { this.spot.rel = `${this.M.turn}${L.wide}`; const [a, b] = L.area(this.M.turn); this.spot.position.copy(L.seat(this.M.turn)).setY(0.03); this.spot.scale.set(a, b, 1); }
+    if (on && this.spot.rel !== `${this.M.turn}${L.shape}`) { this.spot.rel = `${this.M.turn}${L.shape}`; const [a, b] = L.area(this.M.turn); this.spot.position.copy(L.seat(this.M.turn)).setY(0.03); this.spot.scale.set(a, b, 1); }
     this.renderer.render(this.scene, this.camera);
     this.onFrame(this.clock); this.watch(ms);
   }

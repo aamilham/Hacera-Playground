@@ -195,7 +195,7 @@ test('time: 12 s to discard, 5 s to answer, and a bot after 2 timeouts in a row'
   y.next(); assert.equal(y.room.phase, 'turn'); assert.equal(y.room.turn, 1); assert.deepEqual(y.p(1).melds, [], 'no answer is a pass'); assert.equal(y.p(1).slow, 1);
   y.next(); assert.equal(y.p(1).auto, true); assert.equal(y.p(1).discards.length, 1);
   y.next(); y.act('c', 'discard', { tile: y.room.drawn }); y.next(); y.act('d', 'discard', { tile: y.room.drawn }); y.next(); y.act('a', 'discard', { tile: y.room.drawn }); y.next();
-  assert.equal(y.room.turn, 1); assert.ok(y.room.ends - y.now < 3000, 'the bot is fast');
+  assert.equal(y.room.turn, 1); assert.ok(y.room.ends - y.now < 3000, 'the bot is fast'); assert.equal(y.see('b').me.auto, true, 'the page can tell the person'); assert.equal(y.see('b').ends, y.room.ends);
   assert.ok(y.act('b', 'here').ok); assert.equal(y.p(1).auto, false); assert.equal(y.room.ends, y.now + TIME.turn, 'the person is back and has the full time');
   y.act('b', 'discard', { tile: y.room.drawn }); assert.equal(y.p(1).slow, 0);
 });

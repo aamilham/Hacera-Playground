@@ -448,7 +448,7 @@ function seatView(room, you, now) {
     })),
     log: playing ? room.log.map(({ own, ...e }) => (own && e.s === you ? { ...e, ...own } : e)) : [],
     me: me ? {
-      hand: me.hand, drawn: playing && room.turn === you && !open ? room.drawn : null,
+      hand: me.hand, auto: me.auto, drawn: playing && room.turn === you && !open ? room.drawn : null,
       can: room.phase === 'turn' && room.turn === you ? turnOptions(room, you) : asked && !room.claim.answers[you] ? { ...asked, t: room.claim.t, from: room.claim.from } : null,
       answer: asked ? room.claim.answers[you]?.k || null : null
     } : null,
