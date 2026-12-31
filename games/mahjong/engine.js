@@ -5,7 +5,6 @@
 //   34-37 flowers, 38-41 seasons
 // There are 4 of each tile below 34 and 1 of each flower tile: 144 tiles.
 export const KINDS = 34;
-export const TOTAL = 144;
 export const isFlower = (t) => t >= KINDS;
 export const suitOf = (t) => (t < 27 ? Math.floor(t / 9) : 3);
 

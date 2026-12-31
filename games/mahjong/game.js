@@ -92,7 +92,7 @@ function apply(r) {
   if (r.status === 'lobby') {
     tray(false); hush();
     if (!solo) return lobby();
-    if (old?.status !== 'over' || again) { again = false; client.send('start_game'); } // the final standings stay until the person taps
+    if (!old || again) { again = false; client.send('start_game'); } // the final standings stay until the person taps
     return;
   }
   show('lobby', false); if (old?.status === 'lobby') lesson?.();
@@ -192,7 +192,7 @@ function reaction(by, text, to, n) {
   const a = placeOf(by), c = placeOf(to), land = () => {
     if (!room || room.status === 'lobby') return;
     const soft = text === '🌹'; stick(to, text, 'stuck', soft ? 2400 : 1700); sound.sfx(soft ? 'soft' : 'splat');
-    plate(to)?.animate?.([{ transform: 'none' }, { transform: 'translateX(-5px) rotate(-3deg)' }, { transform: 'translateX(5px) rotate(3deg)' }, { transform: 'none' }], { duration: 260 });
+    if (!on('still')) plate(to)?.animate?.([{ transform: 'none' }, { transform: 'translateX(-5px) rotate(-3deg)' }, { transform: 'translateX(5px) rotate(3deg)' }, { transform: 'none' }], { duration: 260 });
     if (to === room.you) buzz(soft ? 15 : 45);
     if (text === '🐔') view.hut.chicken.wake(1.6);
     if (n !== undefined) botSays(to, 'thrown', by, n);
@@ -296,7 +296,7 @@ $('actRow').onclick = (e) => {
 let tipKey = '', tipped = null;
 let waitKey = '', waiting = [];
 function missing(r, tile) {
-  const key = `${r.match} ${r.round} ${r.me.hand} ${tile} ${r.players[r.you].melds.length} ${r.me.passed}`;
+  const key = `${r.match} ${r.round} ${r.me.hand} ${tile} ${r.players[r.you].melds.length} ${r.players[r.you].flowers} ${r.me.passed}`;
   if (key !== waitKey) { waitKey = key; waiting = waitsFor(r, tile); }
   return waiting;
 }
@@ -451,7 +451,7 @@ function over(old) {
   sound.sfx('kentongan'); view.hut.chicken.wake(4); if (order[0].p.points) setTimeout(() => room?.status === 'over' && sound.sfx('big'), on('still') ? 0 : 1150); // the winner stands on the podium
   $('confetti').innerHTML = on('still') ? '' : Array.from({ length: 36 }, (_, k) => `<i style="--x:${(k * 37) % 100}%;--d:${((k * 53) % 40) / 10}s;--t:${3.2 + (k % 5) * 0.4}s;--c:${['#ffd067', '#c4302b', '#fff3dc', '#2aa56c'][k % 4]}"></i>`).join('');
 }
-$('overBtn').onclick = () => { sound.sfx('tap'); again = solo; client.send(room.status === 'over' ? 'back_to_lobby' : 'start_game'); };
+$('overBtn').onclick = () => { sound.sfx('tap'); again = solo && room.status === 'over'; client.send(room.status === 'over' ? 'back_to_lobby' : 'start_game'); };
 
 // ---------- Home and lobby ----------
 

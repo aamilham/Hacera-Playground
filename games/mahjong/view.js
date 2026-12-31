@@ -180,8 +180,8 @@ function plainShadow(mesh) {
 // ---------- The view ----------
 
 export class View {
-  constructor(canvas, { onEvent = () => {}, onFrame = () => {}, onQuality = () => {} } = {}) {
-    Object.assign(this, { canvas, onEvent, onFrame, onQuality, still: false, sort: true, level: 'high', auto: true, frames: [], queue: [], free: 0, clock: 0, last: 0, key: '', seen: 0, picked: null, tip: null, hold: null, mode: 'home', shake: 0, kick: 0, flash: 0, lean: 0, leanTo: 0, dim: 0, dimTo: 0, rackK: 0, low: 0, later: [], pay: null, expected: null, time: 0, frame: 0, wave: { x: 0, z: 0, t: -9, a: 0, far: 0 }, marks: [{}, {}] });
+  constructor(canvas, { onEvent = () => {}, onFrame = () => {} } = {}) {
+    Object.assign(this, { canvas, onEvent, onFrame, still: false, sort: true, level: 'high', auto: true, frames: [], queue: [], free: 0, clock: 0, last: 0, key: '', seen: 0, picked: null, tip: null, hold: null, mode: 'home', shake: 0, kick: 0, flash: 0, lean: 0, leanTo: 0, dim: 0, dimTo: 0, rackK: 0, low: 0, later: [], pay: null, expected: null, time: 0, frame: 0, wave: { x: 0, z: 0, t: -9, a: 0, far: 0 }, marks: [{}, {}] });
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.setClearColor('#05070f'); r.info.autoReset = false;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 700); this.scene.add(this.camera);
@@ -207,7 +207,7 @@ export class View {
   blank() { this.M = { wall: [], hands: [[], [], [], []], melds: [[], [], [], []], flowers: [[], [], [], []], discards: [[], [], [], []], mark: null, jokers: [], drawn: null, open: false, turn: -1, show: null }; this.all = []; this.later = []; }
 
   /** Take all tiles from the table: the match is over. */
-  clear() { this.key = ''; this.queue = []; this.dealing = 0; this.expected = this.pay = null; this.picked = this.hold = this.tip = null; this.blank(); this.fx.clear(); this.near.clear(); this.endShow(); }
+  clear() { this.v = null; this.key = ''; this.queue = []; this.dealing = this.settle = 0; this.expected = this.pay = null; this.picked = this.hold = this.tip = null; this.blank(); this.fx.clear(); this.near.clear(); this.endShow(); }
 
   /** Load the pictures of the tiles, with or without the small number in the corner. */
   async corner(on) {
@@ -231,7 +231,7 @@ export class View {
     this.level = level; this.auto = auto; this.frames.length = 0;
     const q = QUALITY[level], L = this.hut.light; this.fx.share = this.near.share = level === 'low' ? 0.5 : 1;
     this.shadows ??= this.shadowsWork(); L.castShadow = this.shadows && q.shadow > 0; if (q.shadow) L.shadow.mapSize.setScalar(q.shadow); L.shadow.map?.dispose(); L.shadow.map = null;
-    this.size = ''; this.resize(); this.onQuality(level, auto);
+    this.size = ''; this.resize();
   }
 
   resize() {
@@ -425,9 +425,10 @@ export class View {
   check() {
     const { M, v } = this; if (!v || v.status !== 'playing' || this.expected) return;
     const same = (a, b) => a.length === b.length && a.every((s, i) => (b[i] ?? -1) === s.face), sorted = (a) => [...a].sort((x, y) => x - y).join();
-    const ok = M.wall.length === (M.open ? 0 : v.wall.n) && (M.open || (M.mark?.face ?? null) === (v.joker?.mark ?? null)) && v.players.every((p, i) => { const r = this.rel(i); return same(M.discards[r], p.discards) && same(M.flowers[r], p.flowers) && M.hands[r].length === p.hand && M.melds[r].length === p.melds.length && M.melds[r].every((m, k) => m.t.length === p.melds[k].t.length && (r || m.t.every((s) => p.melds[k].t.includes(s.face)))); })
+    const ok = M.wall.length === (M.open ? 0 : v.wall.n) && (M.open || (M.mark?.face ?? null) === (v.joker?.mark ?? null)) && v.players.every((p, i) => { const r = this.rel(i); return same(M.discards[r], p.discards) && same(M.flowers[r], p.flowers) && M.hands[r].length === p.hand && M.melds[r].length === p.melds.length && M.melds[r].every((m, k) => m.t.length === p.melds[k].t.length && (r || v.you < 0 || m.t.every((s) => p.melds[k].t.includes(s.face)))); })
       && (v.you < 0 || sorted(M.hands[0].map((s) => s.face)) === sorted(v.me.hand));
     if (!ok) { console.warn('mahjong: the picture did not match the room', v.phase, v.step); this.rebuild(v); return; }
+    if (v.phase === 'turn') M.turn = this.rel(v.turn); // also in the first turn, which has no draw
     const d = M.drawn; this.mark(v); if (this.picked || this.hold) { if (d && M.hands[0].includes(d) && M.drawn?.face === d.face) M.drawn = d; } if (d !== M.drawn) { this.arrange(); this.place(0.2); }
   }
 
