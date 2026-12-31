@@ -60,6 +60,8 @@ export function winGroups(hand, melds = 0) {
   if (!melds && c.every((n) => n % 2 === 0)) return c.flatMap((n, t) => (n === 4 ? [[t, t], [t, t]] : n ? [[t, t]] : []));
   return null;
 }
+/** The order of the final standings: points, then wins, then who gave away the fewest winning tiles. */
+export const byRank = (a, b) => b.points - a.points || b.wins - a.wins || a.fed - b.fed;
 export const isWin = (hand, melds = 0) => winGroups(hand, melds) !== null;
 
 /** The tiles that complete a hand of 13 tiles (or 10, 7, 4, 1). A tile that the hand already has 4 times cannot come. */

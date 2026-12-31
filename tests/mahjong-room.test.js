@@ -165,7 +165,7 @@ test('win: with a replacement tile after a kong or a flower', () => {
 test('win: with a discard, before pong and chow, and seven pairs too', () => {
   const x = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z', '55m 2p 258s 1112223z', '11m 33m 5m 77p 99s 11z 66z']);
   x.act('a', 'discard', { tile: 4 }); x.act('c', 'pong'); x.act('b', 'chow', { tiles: T('46m') }); x.now += 1500; tick(x.room, x.now); assert.equal(x.room.phase, 'claim');
-  x.act('d', 'win'); assert.equal(x.room.phase, 'result'); assert.deepEqual({ ...x.room.result, groups: 0 }, { s: 3, how: 'discard', from: 0, t: 4, by: undefined, groups: 0 });
+  x.act('d', 'win'); assert.equal(x.room.phase, 'result'); assert.deepEqual({ ...x.room.result, groups: 0 }, { s: 3, how: 'discard', from: 0, t: 4, by: undefined, groups: 0, gain: [0, 0, 0, 1] });
   assert.equal(x.p(3).hand.length, 14); assert.deepEqual(x.p(0).discards, []); assert.deepEqual(x.room.players.map((p) => p.points), [0, 0, 0, 1]);
 });
 

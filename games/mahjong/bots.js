@@ -24,10 +24,13 @@ export const styleOf = (name) => ({ ...NORMAL, ...BOTS.find((b) => b.name === na
 export function unseen(view) {
   const left = new Array(KINDS).fill(4);
   const see = (list) => { for (const t of list) if (t !== null && !isFlower(t)) left[t]--; };
-  see(view.me.hand);
+  see(view.me.hand); if (view.joker) see([view.joker.mark]);
   for (const p of view.players) { see(p.discards); for (const m of p.melds) see(m.t); }
   return left;
 }
+
+// The own tiles without the jokers. A joker is never thrown and never goes in an open set.
+const plain = (view) => (view.joker ? view.me.hand.filter((t) => !view.joker.tiles.includes(t)) : view.me.hand);
 
 /** Rate every possible discard of a hand, the best one first: { t, d: steps to a win, n: useful tiles that are left, v: score } */
 export function rate(hand, melds, left, { shift = 0, extra = null } = {}) {
@@ -58,7 +61,7 @@ const blind = (hand) => { const left = new Array(KINDS).fill(4); for (const t of
 const without = (hand, tiles) => { const h = [...hand]; for (const t of tiles) h.splice(h.indexOf(t), 1); return h; };
 
 // Rate the hand in the way of this style.
-function look(view, style, rand, hand = view.me.hand, melds = view.players[view.you].melds.length) {
+function look(view, style, rand, hand = plain(view), melds = view.players[view.you].melds.length) {
   const left = style.see ? unseen(view) : blind(hand), mine = view.players[view.you], fears = new Map();
   const fear = (t) => { if (!fears.has(t)) fears.set(t, danger(view, t, left)); return fears.get(t); };
   const suit = (view.round + view.you + (mine.discards.length >= style.turn ? 1 : 0)) % 3; // Neymar loves one suit and changes his mind late
@@ -71,7 +74,7 @@ function look(view, style, rand, hand = view.me.hand, melds = view.players[view.
 
 /** What a bot does in its turn: { type: 'win' }, { type: 'kong', tile }, or { type: 'discard', tile } */
 export function botTurn(view, style = NORMAL, rand = Math.random) {
-  const { can, hand } = view.me, melds = view.players[view.you].melds.length;
+  const { can } = view.me, hand = plain(view), melds = view.players[view.you].melds.length;
   if (can.win) return { type: 'win' };
   const { list, left } = look(view, style, rand);
   for (const tile of can.kong) {
@@ -84,7 +87,7 @@ export function botTurn(view, style = NORMAL, rand = Math.random) {
 
 /** What a bot does with the discard of another player: { type: 'pass' | 'win' | 'pong' | 'kong' | 'chow', tiles } */
 export function botClaim(view, style = NORMAL, rand = Math.random) {
-  const { can, hand } = view.me, melds = view.players[view.you].melds.length, { t } = can;
+  const { can } = view.me, hand = plain(view), melds = view.players[view.you].melds.length, { t } = can;
   if (can.win) return { type: 'win' };
   const left = style.see ? unseen(view) : blind(hand), before = outs(countOf(hand), melds, left, style.shift);
   let best = { type: 'pass' }, top = -Infinity;
@@ -100,7 +103,7 @@ export function botClaim(view, style = NORMAL, rand = Math.random) {
 
 /** The discard tip for a person: the best tile to throw, and why in a few words (Indonesian). It uses only the view of this person. */
 export function advise(view) {
-  const { hand } = view.me, melds = view.players[view.you].melds.length, { list, left } = look(view, styleOf('Messi'), Math.random), { t: tile, d } = list[0], c = countOf(hand);
+  const hand = plain(view), melds = view.players[view.you].melds.length, { list, left } = look(view, styleOf('Messi'), Math.random), { t: tile, d } = list[0], c = countOf(hand);
   const has = (k) => tile < 27 && [tile - k, tile + k].some((x) => x >= 0 && suitOf(x) === suitOf(tile) && c[x]);
   const why = d === 0 && waits(without(hand, [tile]), melds).length ? 'habis ini tinggal 1 ubin!'
     : c[tile] > 1 ? 'kembarannya sudah cukup'

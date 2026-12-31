@@ -15,7 +15,7 @@ function send() {
 onmessage = ({ data: d }) => {
   const now = Date.now();
   if (d.type === 'init') {
-    room = Room.createMahjongRoom('SOLO'); room.solo = true;
+    room = Room.createMahjongRoom('SOLO'); room.solo = true; Room.setMode(room, d.mode, d.level);
     Room.joinMahjong(room, ME, d.name, now);
   } else if (d.type === 'pause') { clearTimeout(timer); return Room.sleep(room, now); }
   else if (d.type === 'resume') Room.wake(room, now);
