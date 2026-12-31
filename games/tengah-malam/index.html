@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0c14" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a0c14'/%3E%3Cpath d='M12 27l3-20h2l3 20z' fill='%23ff9b45'/%3E%3C/svg%3E" />
+  <title>Lewat Tengah Malam — Hacera Playground</title>
+  <meta name="description" content="Nyetir santai di jalan tol malam hari sambil mendengarkan musik." />
+  <link rel="stylesheet" href="/games/tengah-malam/style.css" />
+</head>
+<body>
+  <canvas id="view" aria-label="Pemandangan dari kursi pengemudi"></canvas>
+
+  <div id="hud" hidden>
+    <div class="info"><span id="clock"></span><span id="dist"></span><span id="cruise" hidden>Cruise</span></div>
+    <button id="radio" type="button" title="Ganti radio"></button>
+    <button id="pauseBtn" type="button" aria-label="Jeda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg></button>
+    <button class="zone left" type="button" data-press="left" aria-label="Belok kiri"></button>
+    <button class="zone right" type="button" data-press="right" aria-label="Belok kanan"></button>
+    <button class="pedal brake" type="button" data-press="brake">Rem</button>
+    <button class="pedal gas" type="button" data-press="gas">Gas</button>
+  </div>
+  <div id="toast" role="status"></div>
+
+  <main id="home" class="screen">
+    <div class="sheet">
+      <a class="back" href="/">← Hacera Playground</a>
+      <h1>Lewat Tengah Malam</h1>
+      <p class="lead">Nyetir santai. Tidak ada misi, tidak ada game over.</p>
+
+      <fieldset><legend>Kendaraan</legend><div class="seg">
+        <label><input type="radio" name="vehicle" value="mobil" checked /><span>Mobil</span></label>
+        <label><input type="radio" name="vehicle" value="motor" /><span>Motor</span></label>
+      </div></fieldset>
+
+      <fieldset><legend>Cuaca</legend><div class="seg">
+        <label><input type="radio" name="weather" value="kadang" checked /><span>Kadang hujan</span></label>
+        <label><input type="radio" name="weather" value="selalu" /><span>Hujan terus</span></label>
+        <label><input type="radio" name="weather" value="tidak" /><span>Cerah</span></label>
+      </div></fieldset>
+
+      <fieldset class="touch-only"><legend>Cara belok</legend><div class="seg">
+        <label><input type="radio" name="steering" value="gyro" checked /><span>Miringkan HP</span></label>
+        <label><input type="radio" name="steering" value="sentuh" /><span>Sentuh layar</span></label>
+      </div></fieldset>
+
+      <label class="field" for="music">Musik</label>
+      <select id="music">
+        <option value="lofi">Radio lo-fi</option>
+        <option value="synthwave">Radio synthwave</option>
+        <option value="ambient">Radio ambient</option>
+        <option value="spotify">Playlist Spotify</option>
+        <option value="file">File musik dari perangkat</option>
+        <option value="mati">Tanpa musik</option>
+      </select>
+      <div id="fileRow" hidden><input id="files" type="file" accept="audio/*" multiple aria-label="Pilih file musik" /><p id="fileNote" class="note" role="status">File tetap di perangkatmu, tidak diunggah.</p></div>
+      <div id="spotifyRow" hidden><div class="row"><input id="playlist" type="url" inputmode="url" autocomplete="off" placeholder="https://open.spotify.com/playlist/…" aria-label="Link playlist Spotify" aria-describedby="playlistNote" /><a id="openPlaylist" target="_blank" rel="noopener" hidden>Buka</a></div>
+      <p id="playlistNote" class="note"></p></div>
+
+      <p id="error" class="note bad" role="alert" hidden></p>
+      <button id="startBtn" class="primary" type="button" disabled>Memuat kendaraan…</button>
+    </div>
+  </main>
+
+  <section id="pause" class="screen" aria-label="Jeda" hidden>
+    <div class="sheet small">
+      <h2>Menepi sebentar</h2>
+      <label class="field" for="volume">Suara kendaraan</label>
+      <input id="volume" type="range" min="0" max="100" />
+      <label class="check"><input id="mute" type="checkbox" /> Bisukan semua suara</label>
+      <button id="resumeBtn" class="primary" type="button">Lanjut jalan</button>
+      <button id="quitBtn" class="plain" type="button">Kembali ke awal</button>
+    </div>
+  </section>
+
+  <div id="rotate">Putar HP ke posisi mendatar</div>
+  <script type="module" src="/games/tengah-malam/game.js"></script>
+</body>
+</html>
