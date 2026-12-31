@@ -18,7 +18,7 @@ h1, h2, h3, p { margin: 0; } h1, h2, h3 { font-family: var(--head); } em { font-
 .round-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
 .round-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
-/* A tile in the page. The picture comes from the same atlas as the 3D tiles (see faces.js). */
+/* A tile in the page. The picture comes from the same file as the 3D tiles (see faces.js). */
 .tile { --w: 1em; display: inline-block; flex: none; width: var(--w); height: calc(var(--w) * 1.333); border-radius: calc(var(--w) * 0.13); background: var(--atlas) var(--x) var(--y) / 700% 600%, #fbf3de; box-shadow: 0 calc(var(--w) * 0.05) 0 #e0d0a8, 0 calc(var(--w) * 0.13) 0 #0f6b3b, 0 calc(var(--w) * 0.2) calc(var(--w) * 0.2) rgba(0, 0, 0, 0.35); vertical-align: middle; }
 .tile.back { background: linear-gradient(135deg, #1b9a5e, #0d6a3c); box-shadow: 0 calc(var(--w) * 0.12) 0 #f3e6c4, 0 calc(var(--w) * 0.18) calc(var(--w) * 0.2) rgba(0, 0, 0, 0.35); }
 .tile.hot { outline: calc(var(--w) * 0.1) solid var(--gold); outline-offset: calc(var(--w) * -0.03); }

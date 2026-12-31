@@ -431,7 +431,7 @@ for (const id of ['lobbyBack', 'overLeave', 'leaveBtn']) $(id).onclick = leave;
 
 const EFFECT = {
   sound: () => sound.mute(!sound.muted()), music: () => sound.setMusic(on('music')), still: () => { view.still = on('still'); document.body.classList.toggle('still', on('still')); },
-  corner: () => view.corner(on('corner')), sort: () => { view.sort = on('sort'); view.arrange(); view.placeHand(0.2); }, tip: draw, wait: draw, react: () => { if (!on('react')) hush(); }, tutorial: () => {}
+  corner: () => view.corner(on('corner')).catch(() => toast('Gambar ubin gagal dimuat.')), sort: () => { view.sort = on('sort'); view.arrange(); view.placeHand(0.2); }, tip: draw, wait: draw, react: () => { if (!on('react')) hush(); }, tutorial: () => {}
 };
 const value = (k) => (k === 'sound' ? !sound.muted() : on(k));
 const labels = () => { for (const b of document.querySelectorAll('[data-set]')) { const v = value(b.dataset.set); b.setAttribute('aria-checked', v); b.querySelector('b').textContent = v ? 'Nyala' : 'Mati'; } };
@@ -455,15 +455,16 @@ for (const t of ['touchmove', 'gesturestart', 'gesturechange', 'dblclick']) docu
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
 
 $('nameInput').value = getSavedNickname();
-await Promise.race([document.fonts?.load('700 74px Fredoka').catch(() => {}), new Promise((f) => setTimeout(f, 1500))]); // the numbers on the tiles use this font
+let problem = 'HP atau browser ini belum bisa menampilkan gambar 3D (WebGL).';
 try {
   view = new View($('view'), { onEvent: onView, onFrame: frame });
-  EFFECT.still(); view.sort = on('sort'); if (!on('corner')) view.corner(false); sound.setMusic(on('music'));
+  EFFECT.still(); view.sort = on('sort'); sound.setMusic(on('music'));
   const q = store.get('quality') || 'auto'; if (q === 'auto') view.probe(); else view.setQuality(q);
+  problem = 'Gambar ubin gagal dimuat. Periksa koneksimu, lalu muat ulang halaman ini.'; await view.corner(on('corner'));
   const invite = new URLSearchParams(location.search).get('room'), back = tab.get();
   if (invite) { $('codeInput').value = invite.toUpperCase().slice(0, 10); $('soloBtn').classList.add('alt'); }
   if (back && (!invite || invite.toUpperCase() === back)) begin(true, back); // the page was reloaded in the middle of a match
-} catch (e) { console.error(e); busy(true); fail('HP atau browser ini belum bisa menampilkan gambar 3D (WebGL).'); busy(true); }
+} catch (e) { console.error(e); busy(true); fail(problem); busy(true); }
 
 // Read-only state for browser tests.
 window.mahjongDebug = () => ({ room, view, calls: view?.renderer.info.render.calls, shadows: view?.shadows, busy: Boolean(view?.queue.length || view?.dealing > view?.clock) });

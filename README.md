@@ -40,7 +40,7 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
   - Satu match berisi banyak ronde dan berjalan terus sampai host mengakhirinya. Teman bisa menyusul di tengah match, dan kursi orang yang keluar dijaga bot.
   - Bantuan pemula: tutorial 4 adegan, angka di pojok ubin, ubin urut otomatis, kabar "Tinggal 1 ubin!", dan saran ubin untuk dibuang. Semua bisa dimatikan.
   - 7 bot pemain bola yang sama seperti di Golf Rusuh, masing-masing dengan gaya main sendiri (`bots.js`). Reaksi cepat ada di `emotes.js`.
-  - File: `engine.js` (aturan), `bots.js`, `room.js` (satu logika room untuk Worker dan solo), `solo-worker.js`, `faces.js` (gambar ubin di canvas), `scene.js` (pos ronda dan ayam), `view.js` (meja 3D), `audio.js`, `game.js`, `tutorial.js`. Three.js dipakai dari `games/golf/vendor/`.
+  - File: `engine.js` (aturan), `bots.js`, `room.js` (satu logika room untuk Worker dan solo), `solo-worker.js`, `tiles/` (gambar jadi untuk 42 ubin, dengan dan tanpa angka pojok), `faces.js` (letak tiap ubin di gambar itu), `scene.js` (pos ronda dan ayam), `view.js` (meja 3D), `audio.js`, `game.js`, `tutorial.js`. Three.js dipakai dari `games/golf/vendor/`.
   - Server menentukan semuanya. Client hanya menerima jumlah ubin lawan, bukan isinya (`viewFor` di `room.js`).
   - Tes online lokal: jalankan `npx wrangler dev` di `worker/`, lalu buka `http://localhost:3000/games/mahjong/?server=http://127.0.0.1:8787`.
   - Deploy ulang Worker supaya mode online bisa dipakai di server publik.

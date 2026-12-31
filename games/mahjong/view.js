@@ -1,6 +1,6 @@
 // The 3D view: tiles, layout, camera, and animations. It follows the public events of the room and never decides anything.
 import { THREE, Hut } from './scene.js';
-import { COLS, ROWS, drawAtlas } from './faces.js';
+import { COLS, ROWS, sheetUrl } from './faces.js';
 import { winGroups } from './engine.js';
 
 const TW = 1, TH = 1.34, TD = 0.8, SPLIT = -0.06; // size of a tile, and the border between the two colors
@@ -181,14 +181,14 @@ export class View {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12; r.setClearColor('#05070f');
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 700); this.scene.add(this.camera);
     this.hut = new Hut(this.scene); this.bits = new Bits(); this.scene.add(this.bits);
-    this.atlas = new THREE.CanvasTexture(document.createElement('canvas')); this.atlas.colorSpace = THREE.SRGBColorSpace; this.atlas.anisotropy = 8;
+    this.atlas = new THREE.Texture(); this.atlas.colorSpace = THREE.SRGBColorSpace; this.atlas.anisotropy = 8;
     const geo = tileGeometry(), [a, b] = tileMaterials(this.atlas);
     this.table = new Tiles(geo, a, 170); this.table.castShadow = this.table.receiveShadow = true; this.scene.add(this.table);
     this.hand = new Tiles(geo, b, 40); this.camera.add(this.hand);
     // The light on the side of the player whose turn it is
     this.spot = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } }, vertexShader: 'varying vec2 u; void main() { u = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 u; uniform float uK; void main() { vec2 a = abs(u); float e = max(a.x, a.y); float line = smoothstep(0.90, 0.95, e) * smoothstep(1.0, 0.98, e); gl_FragColor = vec4(vec3(1.0, 0.62, 0.18) * (line * 0.75 + 0.10 * smoothstep(1.0, 0.2, e)) * uK, 1.0); }' }));
     this.spot.rotation.x = -PI / 2; this.spot.position.y = 0.03; this.scene.add(this.spot);
-    this.blank(); this.corner(true); this.resize();
+    this.blank(); this.resize();
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.size = ''; this.resize(); });
     this.tick = this.tick.bind(this); requestAnimationFrame(this.tick);
   }
@@ -198,8 +198,12 @@ export class View {
   /** Take all tiles from the table: the match is over. */
   clear() { this.key = ''; this.queue = []; this.steps = null; this.dealing = 0; this.expected = null; this.picked = this.hold = this.tip = null; this.blank(); this.hut.chicken.rest(); }
 
-  /** Draw the tile faces with or without the small number in the corner. */
-  corner(on) { drawAtlas(this.atlas.image, on); this.atlas.needsUpdate = true; this.atlas.image.toBlob((b) => { const old = this.url; this.url = URL.createObjectURL(b); document.documentElement.style.setProperty('--atlas', `url(${this.url})`); if (old) setTimeout(() => URL.revokeObjectURL(old), 3000); }); }
+  /** Load the pictures of the tiles, with or without the small number in the corner. */
+  async corner(on) {
+    const url = this.sheet = sheetUrl(on), image = new Image(); image.src = url; await image.decode();
+    if (this.sheet !== url) return; // changed again in the meantime
+    this.atlas.image = image; this.atlas.needsUpdate = true; document.documentElement.style.setProperty('--atlas', `url(${url})`);
+  }
 
   // ---------- Quality and size ----------
 
