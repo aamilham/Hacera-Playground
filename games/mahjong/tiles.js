@@ -93,6 +93,6 @@ export class Tiles extends THREE.InstancedMesh {
     for (const a of [this.instanceMatrix, this.face, this.fx]) a.setUsage(THREE.DynamicDrawUsage);
   }
   begin() { this.n = 0; if (!document.body.classList.contains('still')) time.value = (performance.now() / 1000) % 1000; } // the time moves the light on the jokers
-  put(m, s) { const i = this.n++; m.toArray(this.instanceMatrix.array, i * 16); this.face.array[i] = s.face; this.fx.array.set([s.light, s.edge, s.dim, s.hue + (s.joker ? 8 : 0) + (s.grain ??= 0.05 + Math.random() * 0.9)], i * 4); }
+  put(m, s) { const i = this.n++, f = this.fx.array, k = i * 4; m.toArray(this.instanceMatrix.array, i * 16); this.face.array[i] = s.face; f[k] = s.light; f[k + 1] = s.edge; f[k + 2] = s.dim; f[k + 3] = s.hue + (s.joker ? 8 : 0) + (s.grain ??= 0.05 + Math.random() * 0.9); }
   end() { this.count = this.n; this.visible = this.n > 0; for (const a of [this.instanceMatrix, this.face, this.fx]) a.needsUpdate = true; }
 }
