@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { KINDS, chows, countOf, distance, isFlower, isWin, nameOf, newWall, outs, waits, winGroups } from '../games/mahjong/engine.js';
 
 // '123m 55p 789s 11z': m characters, p dots, s bamboo, z winds and dragons 1-7
-export const T = (text) => text.split(' ').flatMap((g) => [...g.slice(0, -1)].map((n) => 'mpsz'.indexOf(g.at(-1)) * 9 + Number(n) - 1));
+const T = (text) => text.split(' ').flatMap((g) => [...g.slice(0, -1)].map((n) => 'mpsz'.indexOf(g.at(-1)) * 9 + Number(n) - 1));
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 test('wall: 144 tiles, 4 of each and 1 of each flower', () => {

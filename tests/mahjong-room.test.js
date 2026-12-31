@@ -1,0 +1,284 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BOTS as GOLF_BOTS } from '../games/golf/bots.js';
+import { BOTS, styleOf } from '../games/mahjong/bots.js';
+import { THROW, botReact, reactText } from '../games/mahjong/emotes.js';
+import { isFlower } from '../games/mahjong/engine.js';
+import { TIME, actMahjong, census, createMahjongRoom, joinMahjong, leaveMahjong, nextDeadline, reactMahjong, tick, viewFor } from '../games/mahjong/room.js';
+
+const T0 = 1_000_000;
+// '123m 55p 789s 11z': m characters, p dots, s bamboo, z winds and dragons 1-7, f flowers 1-8
+const T = (text) => (text ? text.split(' ').flatMap((g) => [...g.slice(0, -1)].map((n) => (g.at(-1) === 'f' ? 33 : 'mpsz'.indexOf(g.at(-1)) * 9 - 1) + Number(n))) : []);
+const ALL = Array.from({ length: 42 }, (_, t) => (isFlower(t) ? 1 : 4));
+
+// A room with people (a, b, ...) and a clock that jumps to the next deadline.
+function setup(ids = ['a', 'b', 'c', 'd'], seed = 5) {
+  const x = { room: createMahjongRoom('mj1234', seed), now: T0 };
+  x.act = (id, type, o = {}) => actMahjong(x.room, id, { type, step: x.room.step, ...o }, x.now);
+  x.next = () => { const at = nextDeadline(x.room); assert.ok(at > 0, `no deadline in ${x.room.phase}`); x.now = Math.max(x.now, at); return tick(x.room, x.now); };
+  x.until = (phase) => { for (let i = 0; i < 900 && x.room.phase !== phase; i++) x.next(); assert.equal(x.room.phase, phase); };
+  x.see = (id) => viewFor(x.room, id, x.now);
+  x.join = (id) => joinMahjong(x.room, id, `P-${id}`, x.now);
+  x.p = (i) => x.room.players[i];
+  ids.forEach((id) => assert.ok(x.join(id).ok));
+  return x;
+}
+const started = (...args) => { const x = setup(...args); assert.ok(x.act('a', 'start_game').ok); return x; };
+// Give known tiles to everybody. Seat `turn` is in its turn and has drawn the last tile of its hand.
+function table(hands, { turn = 0, wall = '147s 258p 369m', ids, melds = [], drawn = true } = {}) {
+  const x = started(ids);
+  x.until('turn');
+  const r = x.room;
+  r.players.forEach((p, i) => Object.assign(p, { hand: T(hands[i] || '147m 258p 369s 1234z'), melds: melds[i] || [], flowers: [], discards: [] }));
+  Object.assign(r, { wall: T(wall), back: 0, turn, drawn: drawn ? r.players[turn].hand.at(-1) : null, drawnBy: 'wall', last: null, ends: x.now + TIME.turn });
+  return x;
+}
+const kinds = (r) => r.log.map((e) => e.k);
+const pong = (t, from = 1) => ({ k: 'pong', t: [t, t, t], from, got: t });
+
+test('lobby: at most 4 people, bots fill the empty seats, and only the host starts', () => {
+  const x = setup(['a', 'b']);
+  assert.equal(x.act('b', 'start_game').ok, false); assert.equal(x.act('z', 'start_game').ok, false);
+  x.join('c'); x.join('d'); assert.equal(x.join('e').ok, false);
+  leaveMahjong(x.room, 'c', x.now); leaveMahjong(x.room, 'd', x.now); assert.equal(x.room.players.length, 2);
+  assert.ok(x.act('a', 'start_game').ok); assert.equal(x.act('a', 'start_game').ok, false);
+  const bots = x.room.players.filter((p) => p.bot).map((p) => p.name);
+  assert.equal(bots.length, 2); assert.equal(new Set(bots).size, 2); assert.deepEqual(census(x.room), ALL);
+  assert.deepEqual(BOTS.map((b) => b.name), GOLF_BOTS.map((b) => b.name), 'the same players as in Golf Rusuh');
+  const seen = new Set();
+  for (let s = 0; s < 60; s++) { const y = started(['a'], s); const n = y.room.players.slice(1).map((p) => p.name); assert.equal(new Set(n).size, 3); n.forEach((q) => seen.add(q)); }
+  assert.equal(seen.size, 7); assert.ok(BOTS.every((b) => b.tag && styleOf(b.name).take));
+});
+
+test('deal: 13 tiles each, 14 for the first player, and all flowers replaced in turn order', () => {
+  let doubles = 0;
+  for (let seed = 0; seed < 300; seed++) {
+    const { room: r } = started(['a', 'b', 'c', 'd'], seed);
+    assert.equal(r.phase, 'deal'); assert.deepEqual(census(r), ALL);
+    r.players.forEach((p, i) => { assert.equal(p.hand.length, i === r.first ? 14 : 13); assert.ok(!p.hand.some(isFlower)); });
+    const taken = r.players.reduce((n, p) => n + p.flowers.length, 0);
+    assert.equal(r.back, taken, 'replacements come from the back'); assert.equal(r.wall.length, 144 - 53 - taken);
+    assert.ok(r.players[r.first].hand.includes(r.drawn));
+    const f = r.log.filter((e) => e.k === 'flower').map((e) => (e.s - r.first + 4) % 4); assert.deepEqual(f, [...f].sort(), 'from the first player');
+    if (r.log.some((e, i) => e.k === 'flower' && r.log[i - 1].k === 'draw')) doubles++;
+    assert.equal(r.ends, T0 + TIME.deal + taken * TIME.flower);
+  }
+  assert.ok(doubles > 5, 'sometimes a replacement is a flower again');
+});
+
+test('deal: a tap of all people skips it', () => {
+  const x = started(['a', 'b']);
+  x.act('a', 'next'); assert.equal(x.room.phase, 'deal'); x.act('b', 'next'); assert.equal(x.room.phase, 'turn'); assert.equal(x.room.turn, x.room.first);
+});
+
+test('the start moves one seat to the right every round, also after a win', () => {
+  const x = started(['a'], 11), first = x.room.first; const seen = new Set();
+  for (let k = 0; k < 9; k++) { assert.equal(x.room.round, k + 1); assert.equal(x.room.first, (first + k) % 4); x.until('result'); x.act('a', 'next'); assert.equal(x.room.phase, 'deal'); }
+  for (let s = 0; s < 40; s++) seen.add(started(['a'], s).room.first);
+  assert.equal(seen.size, 4, 'random in round 1');
+});
+
+test('turn: draw and discard, then the player on the right', () => {
+  const x = table(['19m 19p 19s 1234567z 5m']);
+  assert.equal(x.act('b', 'discard', { tile: 0 }).ok, false, 'not the turn of b');
+  assert.equal(x.act('a', 'discard', { tile: 7 }).ok, false, 'a does not have it');
+  assert.ok(x.act('a', 'discard', { tile: 4 }).ok);
+  assert.deepEqual(x.p(0).discards, [4]); assert.equal(x.room.phase, 'claim');
+  assert.equal(x.act('a', 'discard', { tile: 0 }).ok, false, 'only one discard');
+  x.next(); assert.equal(x.room.phase, 'turn'); assert.equal(x.room.turn, 1); assert.equal(x.p(1).hand.length, 14); assert.equal(x.room.drawn, T('1s')[0]);
+});
+
+test('flower: replaced from the back, two in a row, and after a kong', () => {
+  const x = table(['19m 19p 19s 1234567z 5m'], { wall: '1f 555z 7s 2f' });
+  x.act('a', 'discard', { tile: 4 }); x.next();
+  assert.deepEqual(x.p(1).flowers, T('12f')); assert.equal(x.room.drawn, T('7s')[0]); assert.equal(x.p(1).hand.length, 14);
+  assert.deepEqual(kinds(x.room).slice(-5), ['draw', 'flower', 'draw', 'flower', 'draw']); assert.equal(x.room.back, 2);
+  assert.equal(x.room.ends, x.now + TIME.turn + 2 * TIME.flower, 'extra time for the picture');
+  assert.equal(x.act('b', 'discard', { tile: 34 }).ok, false, 'nobody can discard a flower');
+
+  const y = table(['1111m 258p 369s 123z 9m'], { wall: '123s 5p 8f' });
+  assert.ok(y.act('a', 'kong', { tile: 0 }).ok); assert.deepEqual(y.p(0).flowers, T('8f')); assert.equal(y.room.drawn, T('5p')[0]); assert.equal(y.p(0).hand.length, 11);
+});
+
+test('empty wall: a draw without a point, also when the last tile is a flower', () => {
+  for (const wall of ['', '3f']) {
+    const x = table(['19m 19p 19s 1234567z 5m'], { wall });
+    x.act('a', 'discard', { tile: 4 }); assert.equal(x.room.phase, 'claim', 'the last discard can still be taken'); x.next();
+    assert.equal(x.room.phase, 'result'); assert.equal(x.room.result.s, null); assert.deepEqual(x.room.players.map((p) => p.points), [0, 0, 0, 0]);
+    assert.equal(x.p(1).flowers.length, wall ? 1 : 0); assert.ok(!x.p(1).hand.some(isFlower));
+  }
+  const k = table(['1111m 258p 369s 123z 9m'], { wall: '' }); k.act('a', 'kong', { tile: 0 }); assert.equal(k.room.result.s, null, 'no tile for the kong');
+});
+
+test('chow: only from the player before you, and only runs', () => {
+  const x = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z', '46m 2p 258s 1112223z', '3467m 58p 258s 1234z']);
+  x.act('a', 'discard', { tile: 4 });
+  assert.deepEqual(x.see('b').me.can.chow, [T('46m')]); assert.equal(x.see('c').me.can, null, 'not from two seats away');
+  assert.equal(x.see('d').me.can, null);
+  assert.equal(x.act('b', 'chow', { tiles: T('34m') }).ok, false); assert.equal(x.act('b', 'chow', {}).ok, false); assert.equal(x.act('b', 'pong').ok, false);
+  assert.ok(x.act('b', 'chow', { tiles: T('46m') }).ok);
+  assert.equal(x.room.phase, 'claim', 'at least 0.9 s'); x.next();
+  assert.deepEqual(x.p(1).melds[0], { k: 'chow', t: T('456m'), from: 0, got: 4 }); assert.deepEqual(x.p(0).discards, []);
+  assert.equal(x.room.turn, 1); assert.equal(x.p(1).hand.length, 11); assert.equal(x.room.drawn, null, 'no draw after a chow');
+  assert.deepEqual(x.see('b').me.can, { win: false, kong: [] }); assert.ok(x.act('b', 'discard', { tile: T('2p')[0] }).ok);
+});
+
+test('pong: from any player, and it beats a chow', () => {
+  const x = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z', '55m 2p 258s 1112223z']);
+  x.act('a', 'discard', { tile: 4 });
+  x.act('b', 'chow', { tiles: T('46m') }); x.now += 2000; tick(x.room, x.now); assert.equal(x.room.phase, 'claim', 'c can still take it');
+  x.act('c', 'pong'); assert.equal(x.room.turn, 2); assert.deepEqual(x.p(2).melds, [{ k: 'pong', t: T('555m'), from: 0, got: 4 }]); assert.deepEqual(x.p(1).melds, []);
+  assert.equal(x.room.turn, 2, 'b loses the turn');
+});
+
+test('kong: from a discard, concealed, and added to the own pong', () => {
+  const x = table(['19p 19s 1234567z 159m', '', '555m 258s 1112223z'], { wall: '1p 2p 9p' });
+  x.act('a', 'discard', { tile: 4 }); assert.deepEqual(x.see('c').me.can, { win: false, pong: true, kong: true, chow: [], t: 4, from: 0 });
+  x.act('c', 'kong'); x.next(); assert.equal(x.p(2).melds[0].t.length, 4); assert.equal(x.room.drawn, T('9p')[0], 'from the back'); assert.equal(x.room.back, 1); assert.equal(x.p(2).hand.length, 11);
+
+  const y = table(['1111m 258p 369s 123z 9m'], { wall: '1p 2p 9p' }), step = y.room.step;
+  assert.deepEqual(y.see('a').me.can.kong, [0]); assert.ok(y.act('a', 'kong', { tile: 0 }).ok); assert.ok(y.room.step > step);
+  assert.equal(y.room.phase, 'turn', 'nobody can take a concealed kong'); assert.equal(y.room.turn, 0); assert.equal(y.room.drawn, T('9p')[0]);
+
+  const z = table(['258p 369s 123z 9m 1m'], { wall: '1p 2p 9p', melds: [[pong(0)]] });
+  assert.ok(z.act('a', 'kong', { tile: 0 }).ok); assert.equal(z.room.phase, 'claim', 'also 0.9 s, so nobody knows if somebody could win'); assert.equal(z.act('b', 'pong').ok, false);
+  z.next(); assert.equal(z.room.turn, 0); assert.equal(z.room.drawn, T('9p')[0]); assert.equal(z.p(0).melds[0].t.length, 4);
+  assert.equal(y.act('a', 'kong', { tile: 5 }).ok, false);
+});
+
+test('win: with the own draw, and the winner gets 1 point', () => {
+  const x = table(['123m 456m 789m 123p 55p']);
+  const { step } = x.room; assert.equal(x.see('a').me.can.win, true); assert.ok(x.act('a', 'win').ok);
+  assert.deepEqual(x.room.players.map((p) => p.points), [1, 0, 0, 0]);
+  const { result } = x.see('b'); assert.equal(result.s, 0); assert.equal(result.how, 'draw'); assert.equal(result.by, 'wall'); assert.equal(result.groups.length, 5); assert.equal(result.hands.length, 4);
+  assert.equal(x.act('a', 'win', { step }).ok, true, 'a late tap is ignored'); assert.equal(x.p(0).points, 1);
+  assert.equal(table(['123m 456m 789m 123p 56p']).act('a', 'win').ok, false);
+});
+
+test('win: with a replacement tile after a kong or a flower', () => {
+  const x = table(['1111m 456m 789m 123p 5p'], { wall: '1s 1s 5p' });
+  x.act('a', 'kong', { tile: 0 }); assert.ok(x.act('a', 'win').ok); assert.equal(x.room.result.by, 'kong');
+  const y = table(['19m 19p 19s 1234567z 5m', '123m 456m 789m 123p 5p'], { wall: '1f 1s 5p' });
+  y.act('a', 'discard', { tile: 4 }); y.next(); assert.ok(y.act('b', 'win').ok); assert.equal(y.room.result.by, 'flower');
+});
+
+test('win: with a discard, before pong and chow, and seven pairs too', () => {
+  const x = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z', '55m 2p 258s 1112223z', '11m 33m 5m 77p 99s 11z 66z']);
+  x.act('a', 'discard', { tile: 4 }); x.act('c', 'pong'); x.act('b', 'chow', { tiles: T('46m') }); x.now += 1500; tick(x.room, x.now); assert.equal(x.room.phase, 'claim');
+  x.act('d', 'win'); assert.equal(x.room.phase, 'result'); assert.deepEqual({ ...x.room.result, groups: 0 }, { s: 3, how: 'discard', from: 0, t: 4, by: undefined, groups: 0 });
+  assert.equal(x.p(3).hand.length, 14); assert.deepEqual(x.p(0).discards, []); assert.deepEqual(x.room.players.map((p) => p.points), [0, 0, 0, 1]);
+});
+
+test('two players can win: only the first in turn order wins', () => {
+  const wait5m = '46m 123p 456p 789p 11z', make = () => { const x = table(['19p 19s 1234567z 159m', '', wait5m, wait5m]); x.act('a', 'discard', { tile: 4 }); return x; };
+  const x = make(); x.act('d', 'win'); x.now += 1500; tick(x.room, x.now); assert.equal(x.room.phase, 'claim', 'c comes first and can still answer');
+  x.act('c', 'win'); assert.equal(x.room.result.s, 2); assert.deepEqual(x.room.players.map((p) => p.points), [0, 0, 1, 0]);
+  const y = make(); y.act('d', 'win'); y.act('c', 'pass'); y.next(); assert.equal(y.room.result.s, 3);
+  const z = make(); z.act('c', 'win'); z.next(); assert.equal(z.room.result.s, 2, 'no need to wait for d');
+});
+
+test('an added kong can be taken to win', () => {
+  const x = table(['258p 369s 123z 9m 1m', '', '23m 123p 456p 789p 11z'], { melds: [[pong(0)]] });
+  x.act('a', 'kong', { tile: 0 }); assert.deepEqual(x.see('c').me.can, { win: true, pong: false, kong: false, chow: [], t: 0, from: 0 });
+  assert.ok(x.act('c', 'win').ok); x.next(); assert.equal(x.room.result.how, 'kong'); assert.equal(x.room.result.s, 2);
+  assert.deepEqual([x.p(0).melds[0].k, x.p(0).melds[0].t.length, x.p(2).hand.length], ['pong', 3, 14]);
+  const y = table(['1111m 258p 369s 12z 9m', '', '23m 123p 456p 789p 11z']);
+  y.act('a', 'kong', { tile: 0 }); assert.equal(y.room.turn, 0, 'a concealed kong is safe');
+});
+
+test('time: 12 s to discard, 5 s to answer, and a bot after 2 timeouts in a row', () => {
+  const x = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z'], { wall: '7p 8p 7p 8p 7p 8p 7p 8p 7p 8p' });
+  assert.equal(x.see('a').ends, x.now + 12000);
+  x.now += 11999; assert.equal(tick(x.room, x.now), false); x.next(); assert.deepEqual(x.p(0).discards, [8], 'the drawn tile'); assert.equal(x.p(0).auto, false);
+  const y = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z'], { wall: '7p 8p 7p 8p 7p 8p 7p 8p' });
+  y.act('a', 'discard', { tile: 4 }); assert.equal(y.see('b').ends, y.now + 5000);
+  y.next(); assert.equal(y.room.phase, 'turn'); assert.equal(y.room.turn, 1); assert.deepEqual(y.p(1).melds, [], 'no answer is a pass'); assert.equal(y.p(1).slow, 1);
+  y.next(); assert.equal(y.p(1).auto, true); assert.equal(y.p(1).discards.length, 1);
+  y.next(); y.act('c', 'discard', { tile: y.room.drawn }); y.next(); y.act('d', 'discard', { tile: y.room.drawn }); y.next(); y.act('a', 'discard', { tile: y.room.drawn }); y.next();
+  assert.equal(y.room.turn, 1); assert.ok(y.room.ends - y.now < 3000, 'the bot is fast');
+  assert.ok(y.act('b', 'here').ok); assert.equal(y.p(1).auto, false); assert.equal(y.room.ends, y.now + TIME.turn, 'the person is back and has the full time');
+  y.act('b', 'discard', { tile: y.room.drawn }); assert.equal(y.p(1).slow, 0);
+});
+
+test('time: every discard waits 0.9 s, and an answer is secret', () => {
+  const x = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z', '55m 2p 258s 1112223z']);
+  x.act('a', 'discard', { tile: 4 }); assert.equal(nextDeadline(x.room), x.now + 5000 + TIME.grace);
+  const before = JSON.stringify([x.see('a'), x.see('d')]);
+  assert.ok(!('claim' in x.see('a'))); assert.equal(x.see('a').ends, 0, 'the time limit would tell that somebody is asked'); assert.equal(x.see('a').me.can, null);
+  assert.deepEqual(x.act('b', 'pass'), { ok: true, only: true }, 'only b gets a new view'); assert.equal(JSON.stringify([x.see('a'), x.see('d')]), before);
+  assert.equal(x.see('b').me.answer, 'pass'); assert.equal(x.act('b', 'chow', { tiles: T('46m') }).ok, false, 'one answer is final');
+  x.act('c', 'pass'); assert.equal(x.room.phase, 'claim'); assert.equal(nextDeadline(x.room), x.now + TIME.hold);
+  const y = table(['19m 19p 19s 1234567z 5m']); y.act('a', 'discard', { tile: 4 }); assert.equal(nextDeadline(y.room), y.now + TIME.hold, 'the same when nobody is asked');
+  assert.deepEqual(Object.keys(y.see('a')).sort(), Object.keys(x.see('a')).sort());
+  // A missed answer makes a person inactive. Others see it only after the next discard of this person.
+  const z = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z']); z.p(1).slow = 1; z.act('a', 'discard', { tile: 4 }); z.next(); assert.equal(z.p(1).auto, true); assert.equal(z.see('a').players[1].auto, false); assert.equal(z.see('b').players[1].auto, true);
+  z.next(); assert.equal(z.see('a').players[1].auto, true);
+});
+
+test('solo: no time limit for the person', () => {
+  const x = started(['a']); x.room.solo = true; x.until('turn');
+  for (let i = 0; i < 50 && !(x.room.phase === 'turn' && x.room.turn === 0); i++) { if (nextDeadline(x.room)) x.next(); else x.act('a', 'pass'); }
+  assert.equal(x.room.turn, 0); assert.equal(nextDeadline(x.room), 0); x.now += 9e6; assert.equal(tick(x.room, x.now), false); assert.ok(x.act('a', 'discard', { tile: x.room.drawn }).ok);
+  const y = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z']); y.room.solo = true; y.act('a', 'discard', { tile: 4 }); assert.equal(nextDeadline(y.room), 0); assert.equal(y.see('b').ends, 0);
+  y.act('b', 'pass'); assert.equal(nextDeadline(y.room), y.now + TIME.hold);
+});
+
+test('leave: a bot plays at once, and the person gets the seat and the points back', () => {
+  const x = table(['19p 19s 1234567z 159m']); x.p(0).points = 3;
+  leaveMahjong(x.room, 'a', x.now); assert.equal(x.room.hostId, 'b', 'a new host'); assert.ok(x.room.ends - x.now < 1000); x.next(); assert.equal(x.p(0).discards.length, 1);
+  assert.equal(x.see('b').players[0].on, false); assert.deepEqual([x.see('b').players[0].points, x.see('b').players[0].bot], [3, false]);
+  assert.ok(x.join('a').ok); assert.equal(x.see('a').you, 0); assert.equal(x.see('a').players[0].points, 3); assert.equal(x.room.players.length, 4);
+  // A person who can take a discard leaves.
+  const y = table(['19p 19s 1234567z 159m', '46m 123p 456p 789p 11z']); y.act('a', 'discard', { tile: 4 }); leaveMahjong(y.room, 'b', y.now); y.next(); assert.equal(y.room.result.s, 1, 'the bot takes the win');
+  assert.ok(!y.see('b').players.some((p) => 'id' in p));
+});
+
+test('leave: the clock sleeps without people, and the match ends when all people leave', () => {
+  const x = started(['a']); x.until('turn'); const left = x.room.ends - x.now;
+  leaveMahjong(x.room, 'a', x.now); assert.equal(nextDeadline(x.room), 0); assert.equal(x.room.status, 'playing'); assert.equal(tick(x.room, x.now + 99999), false);
+  x.now += 60000; assert.ok(x.join('a').ok); assert.ok(x.room.turn === 0 || x.room.ends - x.now === left); assert.equal(x.room.status, 'playing');
+  leaveMahjong(x.room, 'a', x.now); x.now += TIME.away + 1; x.join('a'); assert.equal(x.room.status, 'lobby', 'too long ago');
+  const y = started(['a', 'b']); leaveMahjong(y.room, 'a', y.now, true); assert.equal(y.room.status, 'playing'); leaveMahjong(y.room, 'b', y.now, true); assert.equal(y.room.status, 'lobby'); assert.equal(y.room.players.length, 0);
+  leaveMahjong(y.room, 'b', y.now); assert.ok(y.join('b').ok); assert.equal(y.room.hostId, 'b'); assert.ok(y.act('b', 'start_game').ok);
+});
+
+test('join late: the seat of a bot at the start of the next round, with 0 points', () => {
+  const x = started(['a', 'b']); x.until('turn'); x.p(2).points = 4;
+  assert.ok(x.join('c').ok); const v = x.see('c'); assert.equal(v.you, -1); assert.equal(v.me, null); assert.equal(v.next, 2); assert.deepEqual(x.see('a').waiting, ['P-c']); assert.equal(x.act('c', 'next').ok, false);
+  assert.ok(x.join('d').ok); assert.equal(x.join('e').ok, false, 'every seat has a person'); assert.ok(x.join('c').ok, 'the same person again'); leaveMahjong(x.room, 'd', x.now); assert.equal(x.room.waiting.length, 1);
+  for (let i = 0; i < 900 && x.room.round === 1; i++) x.next();
+  assert.equal(x.see('c').you, 2); assert.deepEqual([x.p(2).name, x.p(2).points, x.p(2).bot], ['P-c', 0, false]); assert.equal(x.p(3).bot, true); assert.deepEqual(census(x.room), ALL);
+  const y = started(); assert.equal(y.join('e').ok, false, 'four people have a seat'); leaveMahjong(y.room, 'd', y.now); assert.equal(y.join('e').ok, false, 'the seat waits for d');
+});
+
+test('match: the next round starts after "Lanjut" or 15 s, and only the host ends the match', () => {
+  const x = table(['123m 456m 789m 123p 55p']); x.act('a', 'win');
+  for (const id of ['a', 'b', 'c']) x.act(id, 'next'); assert.equal(x.room.phase, 'result'); assert.equal(x.see('a').players[0].ready, true); assert.equal(x.act('d', 'next', { step: 1 }).ok, true); assert.equal(x.room.phase, 'result', 'a tap for an older phase');
+  x.act('d', 'next'); assert.equal(x.room.phase, 'deal'); assert.equal(x.room.round, 2);
+  const y = table(['123m 456m 789m 123p 55p']); y.act('a', 'win'); const at = y.now; y.next(); assert.equal(y.now - at, TIME.show + 15000); assert.equal(y.room.round, 2);
+  assert.equal(y.act('b', 'end_match').ok, false); assert.equal(y.act('a', 'back_to_lobby').ok, false); assert.ok(y.act('a', 'end_match').ok); assert.equal(y.room.status, 'over'); assert.equal(y.see('b').players[0].points, 1);
+  assert.equal(y.act('b', 'back_to_lobby').ok, false); assert.ok(y.act('a', 'back_to_lobby').ok); assert.equal(y.room.status, 'lobby'); assert.deepEqual(y.room.players.map((p) => p.points), [0, 0, 0, 0]);
+  const z = started(['a', 'b']); z.act('a', 'end_match'); z.next(); assert.equal(z.room.status, 'lobby'); assert.equal(z.room.players.length, 2, 'the bots are gone');
+});
+
+test('bad messages change nothing', () => {
+  const x = table(['19p 19s 1234567z 159m', '46m 2p 258s 1112223z']), before = JSON.stringify(x.room);
+  const bad = [undefined, null, 5, 'x', [], {}, { type: 'hack' }, { type: '__proto__' }, { type: 'discard' }, { type: 'constructor', step: x.room.step }];
+  for (const d of bad) assert.doesNotThrow(() => actMahjong(x.room, 'a', d, x.now));
+  for (const tile of [undefined, null, '4', 4.5, -1, 99, NaN, {}, [4]]) for (const type of ['discard', 'kong', 'chow', 'pong', 'win', 'pass']) assert.equal(x.act('a', type, { tile, tiles: tile }).ok, false, `${type} ${tile}`);
+  assert.deepEqual(x.act('a', 'discard', { tile: 4, step: x.room.step - 1 }), { ok: true, only: true }, 'too late'); assert.deepEqual(x.act('a', 'discard', { tile: 4, step: String(x.room.step) }), { ok: true, only: true });
+  assert.equal(JSON.stringify(x.room), before);
+  x.act('a', 'discard', { tile: 4 });
+  for (const tiles of [null, 5, 'x', {}, [], [3], [3, 5, 6], [5, 3], ['3', '5'], [3, 4]]) assert.equal(x.act('b', 'chow', { tiles }).ok, false);
+  assert.equal(x.act('stranger', 'win').ok, false); joinMahjong(x.room, 'a', { toString: 1 }.x, x.now); assert.equal(x.p(0).name, 'Pemain');
+});
+
+test('reactions: fixed list, a target for a throw, and at most 4 in 6 s', () => {
+  const x = started(['a', 'b']);
+  assert.equal(reactMahjong(x.room, 'a', { id: 'e0' }, x.now).by, 0); assert.equal(THROW.length, 6); assert.equal(reactText('t4'), '🐔'); assert.equal(reactText('t5'), '🥚');
+  for (const d of [null, {}, { id: 'x1' }, { id: 'e9' }, { id: ['e0'] }, { id: '<b>' }, { id: 't0' }, { id: 't0', to: 0 }, { id: 't0', to: 9 }, { id: 't0', to: '1' }]) assert.equal(reactMahjong(x.room, 'a', d, x.now), null);
+  assert.equal(reactMahjong(x.room, 'a', { id: 't5', to: 1 }, x.now).to, 1); reactMahjong(x.room, 'a', { id: 's0' }, x.now); assert.ok(reactMahjong(x.room, 'a', { id: 's1' }, x.now));
+  assert.equal(reactMahjong(x.room, 'a', { id: 's1' }, x.now + 5999), null, 'too fast'); assert.ok(reactMahjong(x.room, 'b', { id: 's1' }, x.now)); assert.ok(reactMahjong(x.room, 'a', { id: 's1' }, x.now + 6000));
+  assert.equal(reactMahjong(x.room, 'zz', { id: 'e0' }, x.now), null);
+  for (const b of BOTS) for (const why of ['win', 'gift', 'lose', 'take', 'robbed', 'flower', 'thrown', 'wait', 'draw']) assert.ok(botReact(b.name, why, () => 0).text);
+});

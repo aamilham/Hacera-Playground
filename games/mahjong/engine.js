@@ -139,13 +139,13 @@ export const distPairs = (c, melds) => (melds ? 99 : 6 - c.reduce((a, n) => a + 
 export const distance = (c, melds) => Math.min(distSets(c, melds), distPairs(c, melds));
 
 /**
- * The tiles that bring a hand of 13 (10, 7, 4, 1) closer to a win. Returns { d: distance, n: number of these tiles in `left`, tiles }.
- * left[t]: how many of tile t can still come. pairs: weight of the seven pairs way, 0 means that the hand does not use it.
+ * The tiles that bring a hand of 13 (10, 7, 4, 1) closer to a win. Returns { d: distance, n: number of these tiles in `left`, tiles, e: distance with `shift` }.
+ * left[t]: how many of tile t can still come. shift: steps to add to the way of seven pairs. Above 0 avoids it, below 0 prefers it.
  */
-export function outs(c, melds, left, pairs = 1) {
-  const s = distSets(c, melds), q = pairs ? distPairs(c, melds) : 99, d = Math.min(s, q), tiles = [];
+export function outs(c, melds, left, shift = 0) {
+  const s = distSets(c, melds), q = distPairs(c, melds), e = Math.min(s, q + shift), tiles = [];
   let n = 0;
-  if (s === d) {
+  if (s === e) {
     // Only one suit changes, so the other three are joined once.
     const P = [part(c, 0, 9), part(c, 9, 9), part(c, 18, 9), part(c, 27, 7)];
     for (let g = 0; g < 4; g++) {
@@ -153,11 +153,11 @@ export function outs(c, melds, left, pairs = 1) {
       for (let t = from; t < from + len; t++) {
         if (left[t] <= 0 || c[t] >= 4) continue;
         c[t]++;
-        if (finish(join(rest, part(c, from, len)), 4 - melds) < d) { tiles.push(t); n += left[t]; }
+        if (finish(join(rest, part(c, from, len)), 4 - melds) < s) { tiles.push(t); n += left[t]; }
         c[t]--;
       }
     }
   }
-  if (q === d) for (let t = 0; t < KINDS; t++) if (c[t] % 2 && left[t] > 0 && !tiles.includes(t)) { tiles.push(t); n += left[t]; }
-  return { d, n, tiles };
+  if (q + shift === e) for (let t = 0; t < KINDS; t++) if (c[t] % 2 && left[t] > 0 && !tiles.includes(t)) { tiles.push(t); n += left[t]; }
+  return { d: s === e ? s : q, e, n, tiles };
 }
