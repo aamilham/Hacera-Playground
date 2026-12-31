@@ -10,12 +10,12 @@ const better = ({ before, after }) => after.d < before.d;
 const NORMAL = { see: true, fear: 0, slip: 0, shift: 0.5, think: [900, 1600], take: better };
 export const BOTS = [
   { name: 'Messi', tag: 'GOAT', fear: 0.6, think: [900, 1500] },
-  { name: 'Ronaldo', tag: 'Narik Sendiri', see: false, slip: 0.1, think: [900, 1500], take: (o) => better(o) && (o.after.d === 0 || o.rand() < 0.2) },
-  { name: 'Neymar', tag: 'Tukang Gaya', see: false, suit: 6, turn: 7, slip: 0.14, think: [900, 1900] },
+  { name: 'Ronaldo', tag: 'Mandiri', see: false, slip: 0.1, think: [900, 1500], take: (o) => better(o) && (o.after.d === 0 || o.rand() < 0.2) },
+  { name: 'Neymar', tag: 'Bergaya', see: false, suit: 6, turn: 7, slip: 0.14, think: [900, 1900] },
   { name: 'Mbappe', tag: 'Kilat', see: false, slip: 0.11, think: [500, 700], take: (o) => better(o) || (o.k === 'chow' && o.after.d === o.before.d) },
-  { name: 'Haaland', tag: 'Tukang Pong', see: false, slip: 0.16, kong: true, think: [700, 1200], take: (o) => o.k !== 'chow' || better(o) },
+  { name: 'Haaland', tag: 'Raja Pong', see: false, slip: 0.16, kong: true, think: [700, 1200], take: (o) => o.k !== 'chow' || better(o) },
   { name: 'Zidane', tag: 'Sabar', shift: -0.5, fear: 0.5, think: [1500, 2300], take: (o) => o.after.d === 0 && better(o) && o.k !== 'chow' },
-  { name: 'Maradona', tag: 'Tak Terduga', see: false, slip: 0.08, wild: 14, think: [500, 2300], take: (o) => better(o) && o.rand() < 0.85 }
+  { name: 'Maradona', tag: 'Ngaco', see: false, slip: 0.08, wild: 14, think: [500, 2300], take: (o) => better(o) && o.rand() < 0.85 }
 ];
 /** Style of a bot by its name. A bot that plays for a person has the normal style. */
 export const styleOf = (name) => ({ ...NORMAL, ...BOTS.find((b) => b.name === name) });

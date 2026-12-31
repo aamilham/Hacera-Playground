@@ -2,7 +2,7 @@
 import { RoomSocketClient, createOnlineRoom } from '/shared/network.js';
 import { getOrCreatePlayerId, getSavedNickname, getWorkerBaseUrl, setSavedNickname } from '/shared/config.js';
 import { nameOf, waits } from './engine.js';
-import { advise, unseen } from './bots.js';
+import { BOTS, advise, unseen } from './bots.js';
 import { EMOJI, SAY, THROW, botReact, reactText } from './emotes.js';
 import { tileHtml } from './faces.js';
 import { View } from './view.js';
@@ -14,7 +14,7 @@ const store = { get: (k) => { try { return localStorage.getItem(`mahjong_${k}`);
 const tab = { get: () => { try { return sessionStorage.getItem('mahjong_room'); } catch { return null; } }, set: (v) => { try { if (v) sessionStorage.setItem('mahjong_room', v); else sessionStorage.removeItem('mahjong_room'); } catch { /* private mode */ } } };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const show = (id, on = true) => { $(id).hidden = !on; };
-const buzz = (p) => { try { if (!sound.muted()) navigator.vibrate?.(p); } catch { /* not supported */ } };
+const buzz = (p) => { try { if (!sound.muted() && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(p); } catch { /* not supported */ } };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const on = (k) => (store.get(k) ?? (k === 'still' ? (calm.matches ? '1' : '0') : '1')) === '1'; // settings: all help is on at the start
 const TURN = 12, CLAIM = 5;
@@ -76,7 +76,7 @@ function apply(r) {
   const old = room; room = r;
   if (!solo) tab.set(r.code);
   show('home', false); show('reactBtn', r.you >= 0 && r.status !== 'lobby');
-  if (old?.step !== r.step) { choice = ''; if (old?.phase === 'result' || r.phase !== 'result') closeResult(); }
+  if (old?.step !== r.step) { choice = ''; if (old?.phase === 'result') closeResult(); }
   view.sync(r);
   if (r.status === 'lobby') { tray(false); hush(); if (solo) return void client.send('start_game'); return lobby(); }
   show('lobby', false);
@@ -203,7 +203,8 @@ function toast(t, ms = 2600) { $('toast').textContent = t; show('toast'); clearT
 // ---------- HUD ----------
 
 const points = (i) => room.players[i].points - (i === early ? 1 : 0);
-function state(p, i) { return !p.on ? '📵 bot gantiin' : p.auto ? '💤 bot gantiin' : i === room.host && !solo ? '♛' : ''; }
+const TAGS = new Map(BOTS.map((b) => [b.name, b.tag]));
+function state(p, i) { return p.bot ? TAGS.get(p.name) : !p.on ? '📵 bot gantiin' : p.auto ? '💤 bot gantiin' : i === room.host && !solo ? '♛' : ''; }
 
 function draw() {
   if (!playing()) return;
