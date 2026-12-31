@@ -1,4 +1,4 @@
-// All sounds are made with Web Audio: tiles, kentongan, chicken, crickets, and calm music. No sound files.
+// All sounds are made with Web Audio: tiles, kentongan, points, crickets, and calm music. No sound files.
 import { isMuted, setMuted } from '/shared/audio.js';
 
 let ctx, master, sfxBus, nightBus, wet, noiseBuf, playing = false, music = true, timer = 0, next = 0, beat = 0, cricketAt = 0;
@@ -29,9 +29,8 @@ function out(v, bus, send, pan) {
   let n = v; if (pan && ctx.createStereoPanner) { n = ctx.createStereoPanner(); n.pan.value = pan; v.connect(n); }
   n.connect(bus); if (send) { const s = ctx.createGain(); s.gain.value = send; n.connect(s); s.connect(wet); }
 }
-function tone(t, { type = 'sine', f = 440, to, a = 0.003, d = 0.2, g = 0.2, bus = sfxBus, send = 0.1, pan = 0, wob = 0 }) {
+function tone(t, { type = 'sine', f = 440, to, a = 0.003, d = 0.2, g = 0.2, bus = sfxBus, send = 0.1, pan = 0 }) {
   const v = ctx.createGain(), o = ctx.createOscillator(), end = t + a + d + 0.05; o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + a + d);
-  if (wob) { const w = ctx.createOscillator(), k = ctx.createGain(); w.frequency.value = 26; k.gain.value = f * wob; w.connect(k); k.connect(o.frequency); w.start(t); w.stop(end); }
   o.connect(v); o.start(t); o.stop(end); env(v, t, a, g, d); out(v, bus, send, pan);
 }
 function noise(t, { f = 1200, to, q = 0.8, type = 'bandpass', a = 0.002, d = 0.1, g = 0.2, bus = sfxBus, send = 0.08, pan = 0 }) {
@@ -42,7 +41,6 @@ function noise(t, { f = 1200, to, q = 0.8, type = 'bandpass', a = 0.002, d = 0.1
 const clack = (t, g = 0.3, pan = 0, f = 2300) => { const k = 0.92 + Math.random() * 0.16; tone(t, { type: 'triangle', f: f * k, d: 0.035, g: g * 0.7, pan }); tone(t, { f: f * 1.63 * k, d: 0.022, g: g * 0.4, pan }); noise(t, { f: 3600, q: 1.1, d: 0.025, g: g * 0.6, pan }); };
 // A hollow piece of wood
 const tok = (t, f = 330, g = 0.6) => { tone(t, { f, to: f * 0.9, d: 0.17, g, send: 0.5 }); tone(t, { type: 'triangle', f: f * 2.7, d: 0.05, g: g * 0.35, send: 0.3 }); noise(t, { f: f * 4, q: 2, d: 0.03, g: g * 0.4 }); };
-const cluck = (t, f = 620, g = 0.2, d = 0.07) => { tone(t, { type: 'sawtooth', f, to: f * 1.7, d, g: g * 0.6, send: 0.12, wob: 0.05 }); noise(t, { f: f * 3, q: 3, d: d * 0.8, g: g * 0.35 }); };
 const pluck = (t, n, g = 0.1, pan = 0, bus = sfxBus) => { tone(t, { type: 'triangle', f: hz(n), d: 0.9, g, bus, send: 0.35, pan }); tone(t, { f: hz(n) * 2.01, d: 0.4, g: g * 0.4, bus, send: 0.2, pan }); };
 
 // ---------- Effects ----------
@@ -67,8 +65,10 @@ const SFX = {
   flip: (t, v) => { clack(t, 0.24, v / 10 - 0.7, 1900 + v * 60); pluck(t, 62 + [0, 2, 4, 7, 9][v % 5] + 12 * Math.floor(v / 5), 0.06); },
   kentongan: (t) => { for (const [k, f] of [[0, 330], [0.16, 330], [0.32, 330], [0.6, 392], [0.76, 330], [1.05, 392], [1.18, 392], [1.31, 392], [1.44, 440]]) tok(t + k, f, 0.62); },
   empty: (t) => { tok(t, 262, 0.35); tok(t + 0.28, 220, 0.35); tok(t + 0.6, 175, 0.35); },
-  run: (t) => { for (let i = 0; i < 11; i++) cluck(t + i * 0.17 + Math.random() * 0.05, 560 + Math.random() * 260, 0.16); },
-  egg: (t) => { cluck(t, 520, 0.2); cluck(t + 0.14, 560, 0.2); tone(t + 0.3, { type: 'sawtooth', f: 620, to: 1250, d: 0.38, g: 0.16, wob: 0.05, send: 0.3 }); tone(t + 0.34, { f: 340, to: 900, d: 0.1, g: 0.3 }); },
+  joker: (t) => { tok(t, 294, 0.4); [74, 79, 83, 86, 91].forEach((n, i) => pluck(t + 0.12 + i * 0.07, n, 0.13, i / 5 - 0.4)); noise(t + 0.35, { f: 6200, to: 9800, q: 0.6, a: 0.12, d: 0.6, g: 0.045, send: 0.4 }); },
+  row: (t, v) => { const n = 67 + 12 * Math.floor(v / 5) + [0, 2, 4, 7, 9][v % 5]; clack(t, 0.16, 0, 2300 + v * 90); pluck(t, Math.min(n, 96), 0.15); }, // each row of points is higher than the one before
+  count: (t, v) => tone(t, { type: 'triangle', f: hz(79 + (v % 6)), d: 0.05, g: 0.07 }),
+  big: (t) => { tone(t, { f: 98, to: 62, d: 1.6, g: 0.5, send: 0.6 }); tone(t, { type: 'triangle', f: 196, to: 188, a: 0.01, d: 2, g: 0.12, send: 0.7 }); [[0, [60, 64, 67]], [0.16, [60, 64, 67]], [0.32, [65, 69, 72]], [0.56, [67, 71, 74, 79]]].forEach(([k, chord]) => { tok(t + k, 330, 0.4); chord.forEach((n) => pluck(t + k, n + 12, 0.11)); }); [84, 88, 91, 96, 100].forEach((n, i) => pluck(t + 0.8 + i * 0.07, n, 0.09, i / 4 - 0.5)); }, // a gong and a fanfare
   point: (t) => { [84, 88, 91, 96].forEach((n, i) => pluck(t + i * 0.06, n, 0.13)); },
   lose: (t) => { [67, 64, 60].forEach((n, i) => pluck(t + i * 0.15, n, 0.1)); },
   say: (t) => tone(t, { f: 520, to: 880, d: 0.07, g: 0.12 }),
