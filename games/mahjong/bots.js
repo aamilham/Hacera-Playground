@@ -4,6 +4,7 @@ import { KINDS, countOf, isFlower, outs, suitOf, waits } from './engine.js';
 // Every bot follows the same rules. A style changes only what the bot likes and how carefully it looks.
 //   see: counts the tiles on the table     fear: keeps back tiles that others may need     slip: chance to throw the second or third best tile
 //   shift: below 0 prefers seven pairs (see outs in engine.js)     think: time for a decision in ms
+//   kong: takes a kong even when it does not help
 //   take(o): is this set worth it? o: { k, before, after } with d (steps to a win) and n (useful tiles that are left)
 const better = ({ before, after }) => after.d < before.d;
 const NORMAL = { see: true, fear: 0, slip: 0, shift: 0.5, think: [900, 1600], take: better };
@@ -91,7 +92,7 @@ export function botClaim(view, style = NORMAL, rand = Math.random) {
   for (const [k, tiles] of options) {
     const rest = without(hand, tiles), after = k === 'kong' ? outs(countOf(rest), melds + 1, left) : rate(rest, melds + 1, left)[0];
     if (!style.take({ k, before, after, melds, rand, wall: view.wall.n })) continue;
-    const v = -100 * after.d + after.n + (k === 'kong' ? 3 : 0);
+    const v = -100 * after.d + after.n + (k === 'kong' ? (style.kong ? 500 : 3) : 0);
     if (v > top) { top = v; best = { type: k, tiles }; }
   }
   return best;

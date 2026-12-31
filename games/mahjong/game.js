@@ -104,7 +104,7 @@ function onView(k, e = {}) {
   if (k === 'discard') { setTimeout(() => sound.sfx('discard', 0, PAN[e.rel]), 190); if (e.rel === 0) buzz(18); return; }
   if (k === 'flower') { sound.sfx('flower'); stick(s, nameOf(e.t), 'say pink', 1100); botSays(s, 'flower', undefined, e.n); return; }
   if (['chow', 'pong', 'kong'].includes(k)) {
-    sound.sfx(k, 0, PAN[e.rel]); banner(`${k.toUpperCase()}!`, who(s), k, 950); buzz(30); botSays(s, 'take', undefined, e.n); if (e.from !== undefined) botSays(e.from, 'robbed', s, e.n);
+    sound.sfx(k, 0, PAN[e.rel]); if (k === 'kong') view.hut.chicken.wake(1.8); banner(`${k.toUpperCase()}!`, who(s), k, 950); buzz(30); botSays(s, 'take', undefined, e.n); if (e.from !== undefined) botSays(e.from, 'robbed', s, e.n);
     return;
   }
   if (k === 'empty') { sound.sfx('empty'); banner('Seri!', 'Temboknya habis. Nggak ada telur.', '', 1500); bots((i) => botSays(i, 'draw', undefined, e.n)); return; }
@@ -162,6 +162,7 @@ function reaction(by, text, to, n) {
     const soft = text === '🌹'; stick(to, text, 'stuck', soft ? 2400 : 1700); sound.sfx(soft ? 'soft' : 'splat');
     plate(to)?.animate?.([{ transform: 'none' }, { transform: 'translateX(-5px) rotate(-3deg)' }, { transform: 'translateX(5px) rotate(3deg)' }, { transform: 'none' }], { duration: 260 });
     if (to === room.you) buzz(soft ? 15 : 45);
+    if (text === '🐔') view.hut.chicken.wake(1.6);
     if (n !== undefined) botSays(to, 'thrown', by, n);
   };
   if (on('still')) return land();
@@ -211,11 +212,11 @@ function draw() {
   $('rivals').innerHTML = [3, 2, 1].map((d) => { const i = (base + d) % 4, p = r.players[i], note = state(p, i); return `<li data-i="${i}" class="${active(i) ? 'on' : ''}${p.on ? '' : ' off'}"><b>${esc(p.name)}</b><span>🥚 ${points(i)}${note ? ` <small>${note}</small>` : ''}</span><i></i></li>`; }).join('');
   $('roundInfo').innerHTML = `Ronde ${r.round} <em>·</em> Sisa <b>${r.wall.n}</b> ubin`;
   const p = me(); $('meName').innerHTML = p ? `<b>${esc(p.name)}</b> 🥚 ${points(r.you)}` : 'Nonton dulu'; $('mePlate').className = active(r.you) ? 'on' : '';
-  show('skipBtn', r.phase === 'deal');
+  show('skipBtn', r.phase === 'deal' && p && !p.ready);
   acts(); help(); slots();
   if (r.phase === 'result') { if (resultAt === Infinity) result(); }
 }
-const active = (i) => (room.phase === 'turn' && room.turn === i) || (room.phase === 'claim' && i === room.you && Boolean(room.me?.can));
+const active = (i) => (['turn', 'claim'].includes(room.phase) && room.turn === i) || (room.phase === 'claim' && i === room.you && Boolean(room.me?.can));
 
 // The buttons for a discard, a kong, or a win. They show only what is possible.
 function acts() {
@@ -260,7 +261,7 @@ function help() {
     } else if (myTurn() && full && !view.queue.length) {
       if (on('tip') && !r.me.can?.win) {
         tipped ||= advise(r); view.tip = view.M.hands[0].findLast((s) => s.face === tipped.tile) || null;
-        html = `<span>💡 Buang</span>${tileHtml(tipped.tile)}<span><b>${nameOf(tipped.tile)}</b><br>${tipped.why}</span>`;
+        html = `<span>💡 Buang</span>${tileHtml(tipped.tile)}<span>${store.get('threw') === '1' ? `<b>${nameOf(tipped.tile)}</b><br>${tipped.why}` : '<b>Ketuk 2 kali</b>,<br>atau geser ke atas'}</span>`;
       } else if (r.me.can?.win) html = '🎉 Ubinmu lengkap!';
       else if (store.get('threw') !== '1') html = 'Ketuk ubin 2 kali, atau geser ke atas, untuk membuang';
     }
@@ -408,7 +409,7 @@ function begin(online, code) {
   client = c; for (const e of document.querySelectorAll('.net')) e.hidden = true; c.connect();
   if (online) setTimeout(() => { if (client === c && !room) { leave(); fail('Room tidak bisa dibuka. Mungkin kodenya salah, atau semua kursi sudah ada orangnya.'); } }, 9000);
 }
-const first = (f) => () => { sound.unlock(); sound.sfx('tap'); sound.night(true); if (!on('tutorial')) return f(); tutorial(() => { store.set('tutorial', '0'); f(); }, sound, on('still')); };
+const first = (f) => () => { sound.unlock(); sound.sfx('tap'); sound.night(); if (!on('tutorial')) return f(); tutorial(() => { store.set('tutorial', '0'); f(); }, sound, on('still')); };
 $('soloBtn').onclick = first(() => begin(false));
 $('createBtn').onclick = first(async () => {
   busy(true);
@@ -447,7 +448,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) lockScreen();
 });
 const lockScreen = () => navigator.wakeLock?.request('screen').catch(() => {});
-addEventListener('pointerdown', () => { sound.unlock(); if (playing()) { lockScreen(); if (room.me?.auto && room.phase !== 'result') client.send('here'); } }, { capture: true });
+addEventListener('pointerdown', () => { sound.unlock(); if (client) sound.night(); if (playing()) { lockScreen(); if (room.me?.auto && room.phase !== 'result') client.send('here'); } }, { capture: true });
 const resize = () => { view?.resize(); if (playing()) draw(); }; addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
 for (const t of ['touchmove', 'gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, (e) => { if (t[0] === 'g' || !e.target.closest('.screen, .sheet, dialog')) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input')) e.preventDefault(); });

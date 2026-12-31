@@ -86,7 +86,8 @@ export function sfx(name, v = 0, pan = 0) {
 // ---------- The night: crickets, and slow music with five notes ----------
 
 export function setMusic(on) { music = on; level(); }
-export function night(on) { playing = on; level(); clearInterval(timer); if (on && ctx) { next = ctx.currentTime + 0.3; cricketAt = next; timer = setInterval(schedule, 200); } }
+/** Start the music and the crickets. It works only after unlock(), and it can be called many times. */
+export function night() { playing = true; if (timer || !ctx) return; level(); next = cricketAt = ctx.currentTime + 0.3; timer = setInterval(schedule, 200); }
 function level() { if (ctx) nightBus.gain.setTargetAtTime(playing && music ? 1 : 0, ctx.currentTime, 0.5); }
 
 const SCALE = [0, 2, 3, 7, 9]; // calm pentatonic scale

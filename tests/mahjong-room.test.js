@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOTS as GOLF_BOTS } from '../games/golf/bots.js';
-import { BOTS, styleOf } from '../games/mahjong/bots.js';
+import { BOTS, advise, botClaim, botTurn, styleOf, unseen } from '../games/mahjong/bots.js';
 import { THROW, botReact, reactText } from '../games/mahjong/emotes.js';
 import { isFlower } from '../games/mahjong/engine.js';
 import { TIME, actMahjong, census, createMahjongRoom, joinMahjong, leaveMahjong, nextDeadline, reactMahjong, tick, viewFor } from '../games/mahjong/room.js';
@@ -281,4 +281,20 @@ test('reactions: fixed list, a target for a throw, and at most 4 in 6 s', () => 
   assert.equal(reactMahjong(x.room, 'a', { id: 's1' }, x.now + 5999), null, 'too fast'); assert.ok(reactMahjong(x.room, 'b', { id: 's1' }, x.now)); assert.ok(reactMahjong(x.room, 'a', { id: 's1' }, x.now + 6000));
   assert.equal(reactMahjong(x.room, 'zz', { id: 'e0' }, x.now), null);
   for (const b of BOTS) for (const why of ['win', 'gift', 'lose', 'take', 'robbed', 'flower', 'thrown', 'wait', 'draw']) assert.ok(botReact(b.name, why, () => 0).text);
+});
+
+test('help: the tip is a tile of the hand with a reason, and unseen tiles count only what the player sees', () => {
+  const x = table(['123m 55p 123456s 34p 9m']), tip = advise(x.see('a')); assert.deepEqual(tip, { tile: 8, why: 'habis ini tinggal 1 ubin!' });
+  assert.equal(advise(table(['19m 45m 456p 456s 77s 3z 2z']).see('a')).tile >= 27, true, 'a lonely wind first');
+  const left = unseen(x.see('a')); assert.equal(left[T('5p')[0]], 2); assert.equal(left[T('9m')[0]], 3); assert.equal(left[T('7z')[0]], 4);
+  x.p(1).melds = [{ k: 'kong', closed: true, t: T('7777z') }]; assert.equal(unseen(x.see('a'))[T('7z')[0]], 4, 'a concealed kong of another player is not visible'); assert.equal(unseen(x.see('b'))[T('7z')[0]], 0);
+});
+
+test('styles: Zidane keeps his hand closed, Haaland takes every pong and kong, Mbappe takes chows, and all of them take a win', () => {
+  const view = (hand, t, o, melds = []) => ({ you: 0, round: 1, wall: { n: 60 }, log: [], me: { hand: T(hand), can: { win: false, pong: false, kong: false, chow: [], t: T(t)[0], ...o } }, players: [0, 1, 2, 3].map((i) => ({ melds: i ? [] : melds, discards: [] })) });
+  const says = (n, ...a) => botClaim(view(...a), styleOf(n), () => 0.99).type;
+  const pongs = ['55m 1289p 147s 1234z', '5m', { pong: true }], runs = ['46m 1289p 147s 1234z', '5m', { chow: [T('46m')] }];
+  assert.equal(says('Haaland', ...pongs), 'pong'); assert.equal(says('Haaland', '55m 5m 1289p 147s 123z', '5m', { pong: true, kong: true }), 'kong'); assert.equal(says('Zidane', ...pongs), 'pass'); assert.equal(says('Mbappe', ...runs), 'chow'); assert.equal(says('Zidane', ...runs), 'pass'); assert.equal(says('Ronaldo', ...runs), 'pass');
+  for (const b of BOTS) { assert.equal(says(b.name, '46m 123p 456p 789p 11z', '5m', { win: true, chow: [T('46m')] }), 'win'); assert.equal(botTurn({ ...view('123m 55p', '1z', {}), me: { hand: T('123m 55p'), can: { win: true, kong: [] } } }, styleOf(b.name)).type, 'win'); }
+  assert.deepEqual(BOTS.map((b) => styleOf(b.name).think[0]).indexOf(500), 3, 'Mbappe is the fastest'); assert.ok(BOTS.every((b) => styleOf(b.name).think[1] >= styleOf('Mbappe').think[1]));
 });

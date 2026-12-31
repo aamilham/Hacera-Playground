@@ -115,7 +115,8 @@ class Layout {
     const depth = WALL * TH;
     this.xw = this.Xi + 0.2 + depth / 2; this.zw = this.Zi + 0.2 + depth / 2;
     this.strip = this.Xi + 0.35 + depth; this.X = this.strip + (wide ? 3 * SET * PX : 1.05); // the strip has the hand, sets, and flowers of a side player
-    this.Z0 = -(this.Zi + 0.35 + depth + 1.3); this.Z1 = this.Zi + 0.25 + TH;
+    this.Z0 = -(this.Zi + 0.35 + depth + 1.75); // the wall must not hide the sets of the player behind it
+    this.Z1 = this.Zi + 0.25 + TH;
   }
   wall(i) {
     const k = i >> 1, [nx, nz] = this.walls, y = (i % 2 ? 0.5 : 1.5) * TD * WALL, w = WALL * TW;
@@ -137,7 +138,7 @@ class Layout {
     const row = [], add = (size, f) => row.push([size, f]);
     const set = (m, k, i, q, p, s) => { (out.melds[k] ||= [])[i] = { p, q: m.closed && (rel !== 0 || i === 0 || i === 2) && !open ? DOWN : q, s }; };
     if (rel === 0 || rel === 2) {
-      const z = rel ? this.Z0 + 0.75 : this.Z1 - TH / 2 - 0.02, ms = rel ? SET : 0.98, fs = rel ? 0.78 : 0.86, hs = RACK;
+      const z = rel ? this.Z0 + 0.7 : this.Z1 - TH / 2 - 0.02, ms = rel ? SET : 0.98, fs = rel ? 0.78 : 0.86, hs = RACK;
       if (rel) hand.forEach((_, i) => add(open ? hs * PX : hs * 1.02, (a) => { out.hand[i] = open ? { p: V(a, y(hs), z), q: UP, s: hs } : { p: V(a, (TH * hs) / 2, z), q: STAND[2], s: hs }; }));
       if (hand.length && rel) add(0.25, () => {});
       melds.forEach((m, k) => { for (let i = 0; i < 3; i++) add(ms * PX, (a) => { set(m, k, i, UP, V(a, y(ms), z), ms); if (i === 1 && m.t.length === 4) set(m, k, 3, UP, V(a, y(ms) * 3, z), ms); }); add(0.28, () => {}); });
@@ -348,7 +349,8 @@ export class View {
     const fresh = v.log.filter((e) => e.n > this.seen);
     if (key !== this.key) {
       this.key = key; this.queue = []; this.expected = null; this.seen = v.log.at(-1)?.n || 0;
-      if (v.phase === 'deal' && v.log[0]?.k === 'deal') { this.go('play', 1.4); return this.deal(v, v.log.slice(1)); }
+      const flowers = v.log.filter((e) => e.k === 'flower').length; // show the deal only when it has just started
+      if (v.phase === 'deal' && v.log[0]?.k === 'deal' && v.ends - v.now > 1900 + flowers * 700) { this.go('play', 1.4); return this.deal(v, v.log.slice(1)); }
       this.go('play', 0); return this.rebuild(v); // the page is new, or the person joined in the middle of a round
     }
     if (!fresh.length) return void (this.queue.length || this.check());
