@@ -1,5 +1,8 @@
 // The 3D view: tiles, layout, camera, and animations. It follows the public events of the room and never decides anything.
-import { THREE, Hut } from './scene.js';
+import { Post } from '../golf/render/post.js';
+import { mat } from '../golf/render/gl.js';
+import { box } from '../golf/render/geo.js';
+import { THREE, Hut, skin } from './scene.js';
 import { COLS, ROWS, sheetUrl } from './faces.js';
 import { winGroups } from './engine.js';
 
@@ -11,7 +14,13 @@ const PI = Math.PI;
 const UP = Q(-PI / 2, 0, 0), DOWN = Q(PI / 2, 0, 0), STAND = [Q(0, 0, 0), Q(0, PI / 2, 0), Q(0, PI, 0), Q(0, -PI / 2, 0)], HELD = Q(-0.13, 0, 0), HIDDEN = Q(0, PI, 0);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (u) => u * u * (3 - 2 * u), out = (u) => 1 - (1 - u) ** 3, slam = (u) => u ** 2.6;
-export const QUALITY = { high: { dpr: 3, shadow: 2048 }, medium: { dpr: 2, shadow: 1024 }, low: { dpr: 1.25, shadow: 0 } };
+// dpr: sharpness of the own tiles. scene: sharpness of the table behind them. The other values are for the post-processing of Golf Rusuh.
+export const QUALITY = {
+  high: { dpr: 3, scene: 2, shadow: 2048, msaa: 4, bloomLevels: 6, rays: true }, medium: { dpr: 2, scene: 1.5, shadow: 1024, msaa: 4, bloomLevels: 5, rays: true }, low: { dpr: 1.5, scene: 1, shadow: 512, msaa: 0, bloomLevels: 4, rays: false }
+};
+// Colors of the picture. In the game there is no blur, so all tiles stay sharp.
+const LOOK = { exposure: 1.02, bloom: 0.16, contrast: 0.34, saturation: 1.16, tilt: 0, focus: 0.5, vignette: 0.62, grain: 0, rays: 0, shadowTint: [0.88, 0.97, 1.14], lightTint: [1.04, 1, 0.94] };
+const LOOKS = { play: LOOK, home: { ...LOOK, exposure: 1.12, bloom: 0.24, contrast: 0.42, vignette: 0.8, rays: 0.2, rayThreshold: 0.9 } };
 const LEVELS = ['low', 'medium', 'high'];
 
 // ---------- Tiles: two instanced meshes, one on the table and one in the hand of the player ----------
@@ -41,7 +50,8 @@ vec3 tileColor() {
   vec2 uv = vP.xy / vec2(${TW.toFixed(2)}, ${TH.toFixed(2)}) + 0.5;
   float cell = max(vFace, 0.0), col = mod(cell, ${COLS}.0), line = floor(cell / ${COLS}.0);
   vec4 f = texture2D(uAtlas, vec2((col + clamp(uv.x, 0.01, 0.99)) / ${COLS}.0, 1.0 - (line + 1.0 - clamp(uv.y, 0.01, 0.99)) / ${ROWS}.0), -0.7);
-  vec3 c = mix(vec3(0.010, 0.215, 0.115), vec3(0.93, 0.87, 0.74), smoothstep(${SPLIT - 0.008}, ${SPLIT + 0.008}, vP.z));
+  vec3 jade = mix(vec3(0.004, 0.120, 0.070), vec3(0.020, 0.330, 0.175), smoothstep(-0.42, 0.0, vP.z) * 0.6 + 0.4 * smoothstep(0.9, 0.2, length(vP.xy)));
+  vec3 c = mix(jade, vec3(0.93, 0.87, 0.74), smoothstep(${SPLIT - 0.008}, ${SPLIT + 0.008}, vP.z)); c *= 1.0 - 0.45 * exp(-pow((vP.z - (${SPLIT})) / 0.018, 2.0));
   if (vFace >= 0.0) c = mix(c, f.rgb, f.a * smoothstep(0.55, 0.8, vO.z));
   c = mix(c, edgeColor(), rim() * vFx.y);
   return c * (1.0 - vFx.z);
@@ -49,18 +59,24 @@ vec3 tileColor() {
 
 function tileMaterials(atlas) {
   const uAtlas = { value: atlas };
-  const table = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0 });
+  const table = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0, envMapIntensity: 0.9 });
   table.onBeforeCompile = (s) => {
     s.uniforms.uAtlas = uAtlas;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TILE_V}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${TILE_VM}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TILE_F}`)
       .replace('#include <color_fragment>', 'diffuseColor.rgb = tileColor();')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (0.16 + vFx.x) + edgeColor() * vFx.y * rim() * 0.5;');
+      // The picture side is matte, so the lamp never hides it. The edges and the green back shine, with cold moonlight on the far side.
+      .replace('#include <roughnessmap_fragment>', 'float front = smoothstep(0.75, 0.95, vO.z); float roughnessFactor = mix(0.24, 0.72, front);')
+      .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular *= 1.0 - front * 0.92; reflectedLight.indirectSpecular *= 1.0 - front * 0.9;')
+      .replace('#include <emissivemap_fragment>', 'float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += diffuseColor.rgb * (0.22 + vFx.x) + vec3(0.10, 0.16, 0.26) * fres * (1.0 - front) + edgeColor() * vFx.y * rim() * 0.9;');
   };
   // The own tiles are close to the eye. They have a fixed soft light, so they are always bright.
   const hand = new THREE.ShaderMaterial({
     uniforms: { uAtlas }, vertexShader: `${TILE_V} varying vec3 vN; void main() { ${TILE_VM} mat4 m = instanceMatrix; vN = normalize(normalMatrix * mat3(m) * normal); gl_Position = projectionMatrix * modelViewMatrix * m * vec4(position, 1.0); }`,
-    fragmentShader: `${TILE_F} varying vec3 vN; void main() { vec3 n = normalize(vN), c = tileColor(); float l = 0.60 + 0.42 * max(dot(n, normalize(vec3(-0.25, 0.55, 0.85))), 0.0); vec3 h = normalize(normalize(vec3(-0.3, 0.8, 0.5)) + vec3(0.0, 0.0, 1.0)); c = c * l * vec3(1.06, 1.02, 0.95) * (1.0 + vFx.x) + vec3(1.0, 0.9, 0.7) * pow(max(dot(n, h), 0.0), 60.0) * 0.16; gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}`
+    fragmentShader: `${TILE_F} varying vec3 vN; void main() { vec3 n = normalize(vN), c = tileColor(); float l = 0.50 + 0.50 * max(dot(n, normalize(vec3(-0.25, 0.60, 0.80))), 0.0), front = smoothstep(0.75, 0.97, vO.z), h = pow(max(dot(n, normalize(vec3(-0.18, 0.62, 0.76))), 0.0), 38.0);
+      c *= l * mix(vec3(0.98, 0.95, 0.90), vec3(1.10, 1.04, 0.94), 0.5 + 0.5 * vP.y) * (1.0 + vFx.x); // warm light from above
+      c += (vec3(1.0, 0.86, 0.62) * h * 0.55 + vec3(0.05, 0.09, 0.17) * pow(1.0 - max(n.z, 0.0), 2.0)) * (1.0 - front * 0.85); // shine on the edges
+      c += vec3(1.0, 0.95, 0.85) * front * 0.05 * smoothstep(0.10, 0.0, abs(vP.x * 0.55 + vP.y - 0.42)) ; gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}`
   });
   return [table, hand];
 }
@@ -176,17 +192,20 @@ class Layout {
 
 export class View {
   constructor(canvas, { onEvent = () => {}, onFrame = () => {}, onQuality = () => {} } = {}) {
-    Object.assign(this, { canvas, onEvent, onFrame, onQuality, still: false, sort: true, level: 'high', auto: true, frames: [], queue: [], free: 0, clock: 0, last: 0, key: '', seen: 0, picked: null, tip: null, hold: null, mode: 'home', shake: 0, expected: null });
+    Object.assign(this, { canvas, onEvent, onFrame, onQuality, still: false, sort: true, level: 'high', auto: true, frames: [], queue: [], free: 0, clock: 0, last: 0, key: '', seen: 0, picked: null, tip: null, hold: null, mode: 'home', shake: 0, expected: null, time: 0, sceneAt: null });
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12; r.setClearColor('#05070f');
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setClearColor('#05070f'); r.info.autoReset = false;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 700); this.scene.add(this.camera);
-    this.hut = new Hut(this.scene); this.bits = new Bits(); this.scene.add(this.bits);
+    this.post = new Post(r); this.post.setLook(LOOKS.home); this.hut = new Hut(this.scene, r); this.post.sunDir = this.hut.moon; this.bits = new Bits(); this.scene.add(this.bits);
     this.atlas = new THREE.Texture(); this.atlas.colorSpace = THREE.SRGBColorSpace; this.atlas.anisotropy = 8;
     const geo = tileGeometry(), [a, b] = tileMaterials(this.atlas);
     this.table = new Tiles(geo, a, 170); this.table.castShadow = this.table.receiveShadow = true; this.scene.add(this.table);
-    this.hand = new Tiles(geo, b, 40); this.camera.add(this.hand);
+    // The own tiles are drawn after the post-processing and in full sharpness. This eye never moves, so their places are fixed on the screen.
+    this.hand = new Tiles(geo, b, 40); this.front = new THREE.Scene(); this.eye = new THREE.PerspectiveCamera(); this.front.add(this.hand);
+    this.front.environment = this.scene.environment; this.front.environmentIntensity = 0.5; const key = new THREE.DirectionalLight('#ffd6a0', 2.4); key.position.set(-3, 8, 7); this.front.add(key, new THREE.HemisphereLight('#7f9bd0', '#3a2418', 0.9));
+    this.rack = new THREE.Mesh(box(1, 1, 1, 0.02), skin(mat({ solid: true, color: '#4a2c18', roughness: 0.32 }), 'wood', { color: '#c79b78' })); this.front.add(this.rack); this.lips = [0, 1].map(() => { const m = new THREE.Mesh(this.rack.geometry, mat({ solid: true, color: '#c98a35', roughness: 0.3, metalness: 0.75 })); this.front.add(m); return m; });
     // The light on the side of the player whose turn it is
-    this.spot = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } }, vertexShader: 'varying vec2 u; void main() { u = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 u; uniform float uK; void main() { vec2 a = abs(u); float e = max(a.x, a.y); float line = smoothstep(0.90, 0.95, e) * smoothstep(1.0, 0.98, e); gl_FragColor = vec4(vec3(1.0, 0.62, 0.18) * (line * 0.75 + 0.10 * smoothstep(1.0, 0.2, e)) * uK, 1.0); }' }));
+    this.spot = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } }, vertexShader: 'varying vec2 u; void main() { u = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 u; uniform float uK; void main() { vec2 a = abs(u); float e = max(a.x, a.y); float line = smoothstep(0.90, 0.95, e) * smoothstep(1.0, 0.98, e); gl_FragColor = vec4(vec3(1.0, 0.50, 0.11) * (line * 0.75 + 0.030 * smoothstep(1.0, 0.2, e)) * uK, 1.0); }' }));
     this.spot.rotation.x = -PI / 2; this.spot.position.y = 0.03; this.scene.add(this.spot);
     this.blank(); this.resize();
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.size = ''; this.resize(); });
@@ -227,7 +246,7 @@ export class View {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, dpr = Math.min(devicePixelRatio || 1, QUALITY[this.level].dpr), size = `${w} ${h} ${dpr}`;
     if (size === this.size) return;
     this.size = size; this.w = w; this.h = h;
-    this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false);
+    this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); { const q = QUALITY[this.level], k = Math.min(dpr, q.scene); this.post.resize(w * k, h * k, q); }
     this.grid();
     const wide = w > h, shape = wide ? 'wide' : (this.rows.bottom - this.rows.sky) / w > 1.15 ? 'tall' : 'short';
     if (this.L?.shape !== shape) { this.L = new Layout(shape); this.hut.fit(this.L.X, this.L.Z0, this.L.Z1, wide); }
@@ -243,7 +262,7 @@ export class View {
   }
   measure() {
     const gl = this.renderer.getContext(), px = new Uint8Array(4); let ms = 0;
-    for (let i = 0; i < 4; i++) { const t = performance.now(); this.renderer.render(this.scene, this.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) ms += (performance.now() - t) / 3; }
+    for (let i = 0; i < 4; i++) { const t = performance.now(); this.paint(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) ms += (performance.now() - t) / 3; }
     return ms;
   }
   probe() { this.setQuality('high', true); this.capped = false; const ms = this.measure(); this.setQuality(ms < 11 ? 'high' : ms < 26 ? 'medium' : 'low', true); }
@@ -264,17 +283,17 @@ export class View {
     for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; box = see(m); if (box[2] - box[0] > w - side * 2 || box[3] - box[1] > bottom - top) lo = m; else hi = m; }
     box = see(hi);
     this.play = { p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov, ox: 0, oy: (box[1] + box[3]) / 2 - (top + bottom) / 2 };
-    const home = new THREE.PerspectiveCamera(wide ? 34 : 50, w / h), k = wide ? 1 : 0;
-    home.position.set(wide ? 5 : 3.4, wide ? 9.5 : 12.5, L.Z1 + (wide ? 21 : 17)); home.lookAt(wide ? 0.5 : 0.6, 5.2 + k * 2.6, L.Z0 * 0.8);
-    this.home = { p: home.position.clone(), q: home.quaternion.clone(), f: home.fov, ox: wide ? -w * 0.2 : 0, oy: wide ? 0 : h * (h < 740 ? 0.27 : 0.19) };
+    const home = new THREE.PerspectiveCamera(wide ? 40 : 64, w / h);
+    home.position.set(wide ? 4 : 2.2, wide ? 8.2 : 8.8, L.Z1 + (wide ? 15 : 9)); home.lookAt(wide ? 0 : 0.4, wide ? 8.6 : 6.2, L.Z0 - 6);
+    this.home = { p: home.position.clone(), q: home.quaternion.clone(), f: home.fov, ox: wide ? -w * 0.2 : 0, oy: wide ? 0 : h * (h < 740 ? 0.24 : 0.2) };
     this.view = this[this.mode === 'home' ? 'home' : 'play']; this.look(this.view);
   }
   look({ p, q, f, ox, oy }) {
-    const c = this.camera; c.position.copy(p); c.quaternion.copy(q); c.fov = f; c.aspect = this.w / this.h; c.setViewOffset(this.w, this.h, ox, oy, this.w, this.h); c.updateMatrixWorld(true);
+    const c = this.camera; c.position.copy(p); c.quaternion.copy(q); c.fov = f; c.aspect = this.w / this.h; c.setViewOffset(this.w, this.h, ox, oy, this.w, this.h); c.updateMatrixWorld(true); this.eye.projectionMatrix.copy(c.projectionMatrix); this.eye.projectionMatrixInverse.copy(c.projectionMatrixInverse);
   }
   go(mode, sec = 1.1) {
     if (mode === this.mode) return;
-    this.mode = mode; if (!sec) { this.pan = null; this.view = this[mode]; return this.look(this.view); }
+    this.mode = mode; this.post.setLook(LOOKS[mode === 'home' ? 'home' : 'play']); if (!sec) { this.pan = null; this.view = this[mode]; return this.look(this.view); }
     this.pan = { from: { ...this.view, p: this.view.p.clone(), q: this.view.q.clone() }, t: 0, sec: this.still ? 0.01 : sec };
   }
 
@@ -565,11 +584,24 @@ export class View {
 
     this.draw(dt);
     const px = (this.renderer.getPixelRatio() * this.h) / 844, L = this.L, on = this.M.turn >= 0 && this.mode === 'play' && !(this.dealing > this.clock);
-    this.hut.update(dt, this.still, px, this.camera.position); this.bits.update(dt, px);
+    this.hut.update(dt, this.still, this.camera.position); this.bits.update(dt, (px * this.post.main.height) / (this.renderer.getPixelRatio() * this.h));
     const k = this.spot.material.uniforms.uK; k.value += ((on ? 0.8 + (this.still ? 0 : Math.sin(this.clock * 4) * 0.2) : 0) - k.value) * Math.min(1, dt * 9); this.spot.visible = k.value > 0.02;
     if (on && this.spot.rel !== `${this.M.turn}${L.shape}`) { this.spot.rel = `${this.M.turn}${L.shape}`; const [a, b] = L.area(this.M.turn); this.spot.position.copy(L.seat(this.M.turn)).setY(0.03); this.spot.scale.set(a, b, 1); }
-    this.renderer.render(this.scene, this.camera);
-    this.onFrame(this.clock); this.watch(ms);
+    this.paint(dt); this.onFrame(this.clock); this.watch(ms);
+  }
+
+  // The scene with glow and color grading, and then the own tiles on top.
+  paint(dt) {
+    const r = this.renderer; this.time = (this.time + dt) % 3600; r.info.reset();
+    this.post.render(this.scene, this.camera, this.still ? 0 : this.time);
+    this.setRack(); r.autoClear = false; r.clearDepth(); r.render(this.front, this.eye); r.autoClear = true;
+  }
+  // The wooden rack behind the own tiles, with a golden edge below each row
+  setRack() {
+    const { M, rows } = this, on = M.hands[0].length > 0 && !(M.show && M.show.rel === 0) && this.mode === 'play' && !this.pan; this.rack.visible = on; this.lips.forEach((l, i) => { l.visible = on && (i === 0 || !rows.wide); }); if (!on) return;
+    const n = 14, a = this.slot(0, rows.wide ? n : 14, true), pad = rows.wide ? 9 : 6, wide = Math.min(this.w - 2, rows.per * rows.tw + (rows.per - 1) * rows.gap + rows.apart + pad * 2), top = rows.top - 5, bottom = this.h + 12, put = (m, x, y, w, h, z, d) => { const at = this.held(x, y + h, w, HELD, z); m.position.copy(at.p); m.quaternion.copy(HELD); m.scale.set(at.s, (at.s * h) / w, d); }; void a;
+    put(this.rack, this.w / 2, top, wide, bottom - top, 15.4, 0.5);
+    this.lips.forEach((l, i) => put(l, this.w / 2, rows.top + (i + 1) * rows.th + i * (rows.line - rows.th) + (rows.wide ? 2 : 1), wide, 5, 13.9, 0.5));
   }
 
   draw(dt) {
