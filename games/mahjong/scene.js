@@ -212,12 +212,12 @@ export class Hut {
     });
     this.table = new THREE.Mesh(box(w, 0.8, d), new THREE.MeshStandardMaterial({ map, roughness: 0.72 })); this.table.position.set(0, -0.4, (z0 + z1) / 2); this.table.receiveShadow = true; this.scene.add(this.table);
 
-    const back = z0 - 0.8, up = wide ? 1.4 : 0.9; this.rail.position.set(0, up, back);
+    const back = z0 - 0.8, up = wide ? 0.7 : 0; this.rail.position.set(0, up, back);
     this.cloths[0].position.x = -x * (wide ? 0.82 : 0.66); this.cloths[1].position.x = x * (wide ? 0.84 : 0.7);
     this.posts.position.z = back + 0.6; this.sides.forEach((s) => { s.position.x = s.userData.k * (x + 2); }); this.kentongan.position.set(x + (wide ? 0.4 : -0.6), 13, 1.2);
     const pz = Z0 - (wide ? 1.8 : 1.35), at = wide ? [[-X * 0.62, pz], [X * 0.38, pz - 0.4], [X * 0.66, pz], [-X * 0.36, pz]] : [[-X * 0.7, pz], [X * 0.42, pz], [X * 0.8, pz], [-X * 0.36, pz]];
     this.set.forEach((s, i) => { s.position.set(at[i][0], 0, at[i][1]); s.scale.setScalar(wide ? 0.66 : 0.56); }); this.set[1].rotation.y = 2; this.set[2].rotation.y = wide ? 0 : PI * 0.9;
-    this.chicken.home.set(X * (wide ? 0.08 : 0.04), up - 0.6, back); this.chicken.homeTurn = 0.35; if (this.chicken.mode === 'sleep') this.chicken.rest();
+    this.chicken.home.set(X * (wide ? 0.08 : 0.04), up + 0.4, back); this.chicken.homeTurn = 0.35; if (this.chicken.mode === 'sleep') this.chicken.rest();
     this.flies.material.uniforms.uBox.value.set(X * 2.2, -3, z0 - 1, 0);
     const L = this.light, r = Math.hypot(X + 3, (Z1 - Z0) / 2 + 3); this.aim = new THREE.Vector3(0, 0, (Z0 + Z1) / 2); L.angle = Math.atan2(r + 3, 33); L.target.position.copy(this.aim); L.target.updateMatrixWorld(); L.shadow.camera.near = 8; L.shadow.camera.far = 70;
   }

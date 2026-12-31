@@ -36,14 +36,14 @@ const TILE_VM = 'vP = position; vO = normal; vFx = aFx; vFace = aFace;';
 const TILE_F = /* glsl */`
 uniform sampler2D uAtlas; varying vec3 vP; varying vec3 vO; varying vec4 vFx; varying float vFace;
 vec3 edgeColor() { return vFx.w < 0.5 ? vec3(1.0, 0.62, 0.05) : vFx.w < 1.5 ? vec3(1.0, 0.25, 0.55) : vec3(0.15, 0.9, 0.45); }
+float rim() { vec2 e = abs(vP.xy) / vec2(${(TW / 2).toFixed(3)}, ${(TH / 2).toFixed(3)}); return max(smoothstep(0.80, 0.87, e.x), smoothstep(0.85, 0.90, e.y)) * step(0.0, vP.z); }
 vec3 tileColor() {
   vec2 uv = vP.xy / vec2(${TW.toFixed(2)}, ${TH.toFixed(2)}) + 0.5;
   float cell = max(vFace, 0.0), col = mod(cell, ${COLS}.0), line = floor(cell / ${COLS}.0);
   vec4 f = texture2D(uAtlas, vec2((col + clamp(uv.x, 0.01, 0.99)) / ${COLS}.0, 1.0 - (line + 1.0 - clamp(uv.y, 0.01, 0.99)) / ${ROWS}.0), -0.7);
   vec3 c = mix(vec3(0.010, 0.215, 0.115), vec3(0.93, 0.87, 0.74), smoothstep(${SPLIT - 0.008}, ${SPLIT + 0.008}, vP.z));
   if (vFace >= 0.0) c = mix(c, f.rgb, f.a * smoothstep(0.55, 0.8, vO.z));
-  vec2 e = abs(vP.xy) / vec2(${(TW / 2).toFixed(3)}, ${(TH / 2).toFixed(3)}); float rim = max(smoothstep(0.80, 0.87, e.x), smoothstep(0.85, 0.90, e.y));
-  c = mix(c, edgeColor(), rim * vFx.y * step(0.0, vP.z));
+  c = mix(c, edgeColor(), rim() * vFx.y);
   return c * (1.0 - vFx.z);
 }`;
 
@@ -55,7 +55,7 @@ function tileMaterials(atlas) {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TILE_V}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${TILE_VM}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TILE_F}`)
       .replace('#include <color_fragment>', 'diffuseColor.rgb = tileColor();')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (0.16 + vFx.x) + edgeColor() * vFx.y * 0.10;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (0.16 + vFx.x) + edgeColor() * vFx.y * rim() * 0.5;');
   };
   // The own tiles are close to the eye. They have a fixed soft light, so they are always bright.
   const hand = new THREE.ShaderMaterial({
@@ -192,6 +192,9 @@ export class View {
 
   blank() { this.M = { wall: [], hands: [[], [], [], []], melds: [[], [], [], []], flowers: [[], [], [], []], discards: [[], [], [], []], drawn: null, open: false, turn: -1, first: 0, show: null }; this.all = []; }
 
+  /** Take all tiles from the table: the match is over. */
+  clear() { this.key = ''; this.queue = []; this.steps = null; this.dealing = 0; this.expected = null; this.picked = this.hold = this.tip = null; this.blank(); this.hut.chicken.rest(); }
+
   /** Draw the tile faces with or without the small number in the corner. */
   corner(on) { drawAtlas(this.atlas.image, on); this.atlas.needsUpdate = true; this.atlas.image.toBlob((b) => { const old = this.url; this.url = URL.createObjectURL(b); document.documentElement.style.setProperty('--atlas', `url(${this.url})`); if (old) setTimeout(() => URL.revokeObjectURL(old), 3000); }); }
 
@@ -234,7 +237,7 @@ export class View {
     const { w, h, L } = this, wide = L.wide, cam = new THREE.PerspectiveCamera(wide ? 22 : 30, w / h, 0.5, 700), pitch = wide ? 1.0 : 0.97;
     this.grid();
     const style = getComputedStyle(document.documentElement), safe = (k) => parseFloat(style.getPropertyValue(k)) || 0;
-    const top = wide ? 54 : 130 + safe('--st'), bottom = this.rows.top - (wide ? 6 : 57), side = wide ? 8 : 3;
+    const top = wide ? 54 : 140 + safe('--st'), bottom = this.rows.top - (wide ? 6 : 57), side = wide ? 8 : 3;
     const pts = [[-L.X, 0, L.Z0 + 0.2], [L.X, 0, L.Z0 + 0.2], [-L.X, 1.1, L.Z0 + 0.2], [L.X, 1.1, L.Z0 + 0.2], ...(wide ? [[-L.X, 0, L.Z1 - 2], [L.X, 0, L.Z1 - 2], [0, 0, L.Z1]] : [[-L.X, 0, L.Z1], [L.X, 0, L.Z1]])].map((p) => V(...p)), aim = V(0, 0, (L.Z0 + L.Z1) / 2);
     let lo = 10, hi = 140, box;
     const see = (d) => {
@@ -255,7 +258,8 @@ export class View {
   }
   go(mode, sec = 1.1) {
     if (mode === this.mode) return;
-    this.mode = mode; this.pan = { from: { ...this.view, p: this.view.p.clone(), q: this.view.q.clone() }, t: 0, sec: this.still ? 0.01 : sec };
+    this.mode = mode; if (!sec) { this.pan = null; this.view = this[mode]; return this.look(this.view); }
+    this.pan = { from: { ...this.view, p: this.view.p.clone(), q: this.view.q.clone() }, t: 0, sec: this.still ? 0.01 : sec };
   }
 
   /** Place in CSS pixels of a point on the table */
@@ -322,7 +326,7 @@ export class View {
     hand.forEach((s, i) => {
       if (skip.has(s)) return;
       const r = this.slot(i, n, Boolean(M.drawn)), up = s === this.picked ? 1 : 0, drag = this.hold?.s === s ? this.hold : null;
-      this.move(s, this.held(r.x + r.w / 2 + (drag?.dx || 0), r.y + r.h / 2 - up * r.h * 0.2 + (drag?.dy || 0), r.w * (up ? 1.1 : 1), HELD, up || drag ? 13 : 14), drag ? 0 : sec, { ease: out });
+      this.move(s, this.held(r.x + r.w / 2 + (drag?.dx || 0), r.y + r.h / 2 - up * r.h * 0.2 + (drag?.dy || 0), r.w * (up ? 1.1 : 1), this.v.you < 0 ? HIDDEN : HELD, up || drag ? 13 : 14), drag ? 0 : sec, { ease: out });
     });
   }
 
@@ -338,14 +342,14 @@ export class View {
   /** v: the view of the room (see viewFor in room.js). Plays all new events, or shows the state at once. */
   sync(v) {
     this.v = v;
-    if (v.status !== 'playing') { if (v.status === 'lobby' && this.key) { this.key = ''; this.queue = []; this.blank(); this.hut.chicken.rest(); } return; }
+    if (v.status !== 'playing') { if (this.key) this.clear(); return; }
     const base = v.you >= 0 ? v.you : v.next ?? 0, key = `${v.code}|${v.match}|${v.round}|${base}`;
-    this.base = base; this.go('play', 1.4);
+    this.base = base;
     const fresh = v.log.filter((e) => e.n > this.seen);
     if (key !== this.key) {
       this.key = key; this.queue = []; this.expected = null; this.seen = v.log.at(-1)?.n || 0;
-      if (v.log[0]?.k === 'deal' && (v.phase === 'deal' || v.log.length < 24)) return this.deal(v, v.log.slice(1));
-      return this.rebuild(v);
+      if (v.phase === 'deal' && v.log[0]?.k === 'deal') { this.go('play', 1.4); return this.deal(v, v.log.slice(1)); }
+      this.go('play', 0); return this.rebuild(v); // the page is new, or the person joined in the middle of a round
     }
     if (!fresh.length) return void (this.queue.length || this.check());
     if (fresh[0].n > this.seen + 1 || this.queue.length + fresh.length > 20) { this.seen = fresh.at(-1).n; return this.rebuild(v); }

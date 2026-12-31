@@ -419,7 +419,7 @@ $('joinForm').onsubmit = (e) => { e.preventDefault(); const c = $('codeInput').v
 function leave() {
   if (client && !solo) client.send('leave');
   client?.close(); client = null; room = null; sent = 0; drag = null; tab.set('');
-  closeResult(); view.key = ''; view.queue = []; view.blank(); view.go('home');
+  closeResult(); view.clear(); view.go('home');
   for (const id of ['lobby', 'hud', 'over']) show(id, false);
   hush(); show('reactBtn', false); tray(false); $('settings').close(); show('home'); busy(false); history.replaceState(null, '', location.pathname);
 }
