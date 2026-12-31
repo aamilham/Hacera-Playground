@@ -79,6 +79,16 @@ import {
   viewFor as golfViewFor
 } from '../../games/golf/room.js';
 import { COURSES } from '../../games/golf/worlds/all-courses.js';
+import {
+  createMahjongRoom,
+  joinMahjong,
+  leaveMahjong,
+  actMahjong,
+  reactMahjong,
+  tick as mahjongTick,
+  nextDeadline as mahjongNextDeadline,
+  viewFor as mahjongViewFor
+} from '../../games/mahjong/room.js';
 
 COURSES.forEach(registerCourse);
 
@@ -125,7 +135,7 @@ export default {
       const id = env.GAME_ROOMS.idFromName(roomCode);
       const stub = env.GAME_ROOMS.get(id);
       const rawGame = url.searchParams.get('game');
-      const game = rawGame === 'gambar' || rawGame === 'mancala' || rawGame === 'ular-tangga' || rawGame === 'echoblock' || rawGame === 'golf' ? rawGame : '';
+      const game = rawGame === 'gambar' || rawGame === 'mancala' || rawGame === 'ular-tangga' || rawGame === 'echoblock' || rawGame === 'golf' || rawGame === 'mahjong' ? rawGame : '';
       await stub.fetch(`https://room.internal/init?code=${roomCode}&game=${game}`, { method: 'POST' });
       console.log(JSON.stringify({ event: 'room_created', roomCode }));
       return jsonResponse({ roomCode }, 201);
@@ -182,7 +192,9 @@ export class GameRoomDurableObject extends DurableObject {
               ? createEchoblockRoom(fallbackCode)
               : game === 'golf'
                 ? createGolfRoom(fallbackCode)
-                : createInitialRoom(fallbackCode);
+                : game === 'mahjong'
+                  ? createMahjongRoom(fallbackCode)
+                  : createInitialRoom(fallbackCode);
     this.saveRoom(fresh);
     return fresh;
   }
@@ -251,7 +263,9 @@ export class GameRoomDurableObject extends DurableObject {
             ? joinEchoblock(room, playerId, playerName)
             : room.game === 'golf'
               ? joinGolf(room, playerId, playerName, Date.now())
-              : joinRoomPlayer(room, playerId, playerName);
+              : room.game === 'mahjong'
+                ? joinMahjong(room, playerId, playerName, Date.now())
+                : joinRoomPlayer(room, playerId, playerName);
     if (!joined.ok) {
       return jsonResponse({ error: joined.error }, 409);
     }
@@ -270,6 +284,8 @@ export class GameRoomDurableObject extends DurableObject {
       this.commitEchoblock(room);
     } else if (room.game === 'golf') {
       this.commitGolf(room);
+    } else if (room.game === 'mahjong') {
+      this.commitMahjong(room);
     } else if (isGambar) {
       this.commitGambar(room);
       this.sendTo(server, { type: 'strokes', strokes: room.strokes }); // setelah room_state agar tidak terhapus klien
@@ -303,6 +319,7 @@ export class GameRoomDurableObject extends DurableObject {
     if (room.game === 'ular-tangga') return this.ularTanggaMessage(ws, room, playerId, data);
     if (room.game === 'echoblock') return this.echoblockMessage(ws, room, playerId, data);
     if (room.game === 'golf') return this.golfMessage(ws, room, playerId, data);
+    if (room.game === 'mahjong') return this.mahjongMessage(ws, room, playerId, data);
 
     switch (data.type) {
       case 'add_bot': {
@@ -638,6 +655,35 @@ export class GameRoomDurableObject extends DurableObject {
     return res.ok ? this.commitGolf(room, res.out) : this.sendTo(ws, { type: 'error', message: res.error });
   }
 
+  // ---- Mahjong Kampung ----
+  // only: hanya pemain ini yang dikirimi, supaya pemain lain tidak tahu siapa yang sedang ditanya.
+  commitMahjong(room, only) {
+    this.saveRoom(room);
+    const now = Date.now();
+    for (const client of only ? this.ctx.getWebSockets(only) : this.ctx.getWebSockets()) {
+      this.sendTo(client, { type: 'room_state', room: mahjongViewFor(room, client.deserializeAttachment()?.playerId, now) });
+    }
+    const at = mahjongNextDeadline(room);
+    return at ? this.ctx.storage.setAlarm(Math.max(at, now + 1)) : this.ctx.storage.deleteAlarm();
+  }
+
+  // Pemain yang masih punya socket lain (tab lain, atau sudah tersambung lagi) tidak keluar.
+  mahjongLeave(ws, room, playerId, gone) {
+    if (this.ctx.getWebSockets(playerId).some((s) => s !== ws)) return;
+    leaveMahjong(room, playerId, Date.now(), gone);
+    return this.commitMahjong(room);
+  }
+
+  mahjongMessage(ws, room, playerId, data) {
+    if (data?.type === 'leave') return this.mahjongLeave(ws, room, playerId, true);
+    if (data?.type === 'react') { // hanya diteruskan, tidak disimpan
+      const r = reactMahjong(room, playerId, data, Date.now());
+      return r && this.broadcast(r);
+    }
+    const res = actMahjong(room, playerId, data, Date.now());
+    return res.ok ? this.commitMahjong(room, res.only && playerId) : this.sendTo(ws, { type: 'error', message: res.error });
+  }
+
   // ---- Tebak Gambar Kilat ----
   broadcastGambar(room) {
     const now = Date.now();
@@ -701,6 +747,12 @@ export class GameRoomDurableObject extends DurableObject {
       if (!this.ctx.getWebSockets().length) for (const p of [...room.players]) if (!p.bot) leaveGolf(room, p.id, Date.now());
       return this.commitGolf(room, golfTick(room, Date.now()));
     }
+    if (room.game === 'mahjong') {
+      // Tanpa socket (misalnya setelah deploy), room tidur dan tidak memasang alarm lagi.
+      if (!this.ctx.getWebSockets().length) for (const p of [...room.players, ...room.waiting]) if (!p.bot) leaveMahjong(room, p.id, Date.now());
+      mahjongTick(room, Date.now());
+      return this.commitMahjong(room);
+    }
     if (room.game !== 'gambar') return;
     if (gambarTick(room, Date.now())) {
       this.saveRoom(room);
@@ -726,6 +778,7 @@ export class GameRoomDurableObject extends DurableObject {
       return this.commitEchoblock(room);
     }
     if (room.game === 'golf') return this.golfLeave(ws, room, attachment.playerId);
+    if (room.game === 'mahjong') return this.mahjongLeave(ws, room, attachment.playerId, false);
     if (room.game === 'mancala') {
       disconnectMancala(room, attachment.playerId);
       this.saveRoom(room);
