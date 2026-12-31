@@ -36,11 +36,13 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
 
 - **Mahjong Kampung** (`games/mahjong/`) — dibuat oleh ipan
   - Mahjong gaya Hong Kong di pos ronda 3D untuk **4 kursi**: main lawan 3 bot, atau online sampai 4 orang. Kursi kosong diisi bot.
-  - Aturan *chicken hand*: semua susunan lengkap menang (4 set + 1 pasang, atau 7 pasang), tanpa syarat minimal. Pemenang ronde dapat 1 poin, ditampilkan sebagai telur 🥚.
-  - Satu match berisi banyak ronde dan berjalan terus sampai host mengakhirinya. Teman bisa menyusul di tengah match, dan kursi orang yang keluar dijaga bot.
+  - Dua mode:
+    - **Santai** (*chicken hand*): semua susunan lengkap menang (4 set + 1 pasang, atau 7 pasang), tanpa syarat minimal. Pemenang ronde dapat 1 poin. Match berjalan terus sampai host mengakhirinya.
+    - **Kompetitif** (Peraturan Poin 108 PB ORAMA, Versi Kejuaraan 2026): ada joker, 35 kombinasi poin, skor × 8 untuk Zi-Mo atau × 6 dan × 1 untuk Hu, poin langsung untuk Kong, dan 8 ronde per match. Tingkat Pemula tanpa minimum, tingkat Lanjutan minimal 5 poin. Isi aturannya ada di `orama.js`, disusun dari [majiang.id](https://majiang.id/aturan/olahraga-orama/) dan [tilerank.id](https://tilerank.id/aturan/orama-108-tanpa-minimum). Game ini tidak berafiliasi dengan PB ORAMA.
+  - Teman bisa menyusul di tengah match, dan kursi orang yang keluar dijaga bot.
   - Bantuan pemula: tutorial 4 adegan, angka di pojok ubin, ubin urut otomatis, kabar "Tinggal 1 ubin!", dan saran ubin untuk dibuang. Semua bisa dimatikan.
   - 7 bot pemain bola yang sama seperti di Golf Rusuh, masing-masing dengan gaya main sendiri (`bots.js`). Reaksi cepat ada di `emotes.js`.
-  - File: `engine.js` (aturan), `bots.js`, `room.js` (satu logika room untuk Worker dan solo), `solo-worker.js`, `tiles/` (gambar jadi untuk 42 ubin, dengan dan tanpa angka pojok), `faces.js` (letak tiap ubin di gambar itu), `scene.js` (pos ronda dan ayam), `view.js` (meja 3D), `audio.js`, `game.js`, `tutorial.js`. Three.js dipakai dari `games/golf/vendor/`. Tampilannya memakai toolkit render Golf Rusuh (`games/golf/render/`). Bahan kayu, bambu, dan kain, lampu, cangkir, dan pisang berasal dari Poly Haven (CC0). Daftar sumbernya ada di `ASSETS.md`.
+  - File: `engine.js` (aturan dasar), `orama.js` (poin mode kompetitif), `bots.js`, `room.js` (satu logika room untuk Worker dan solo), `solo-worker.js`, `tiles/` (gambar jadi untuk 42 ubin, dengan dan tanpa angka pojok), `faces.js` (letak tiap ubin di gambar itu), `scene.js` (pos ronda dan ayam), `tiles.js` (ubin 3D), `view.js` (meja 3D), `audio.js`, `game.js`, `tutorial.js`. Three.js dipakai dari `games/golf/vendor/`. Tampilannya memakai toolkit render Golf Rusuh (`games/golf/render/`). Bahan kayu, bambu, dan kain, lampu, cangkir, dan pisang berasal dari Poly Haven (CC0). Daftar sumbernya ada di `ASSETS.md`.
   - Server menentukan semuanya. Client hanya menerima jumlah ubin lawan, bukan isinya (`viewFor` di `room.js`).
   - Tes online lokal: jalankan `npx wrangler dev` di `worker/`, lalu buka `http://localhost:3000/games/mahjong/?server=http://127.0.0.1:8787`.
   - Deploy ulang Worker supaya mode online bisa dipakai di server publik.
