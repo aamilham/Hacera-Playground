@@ -203,10 +203,19 @@ export class View {
 
   // ---------- Quality and size ----------
 
+  // Some systems cannot compare depth in a shader (for example the iPhone simulator). Then every surface is in shadow. This draws one lit plane to find out.
+  shadowsWork() {
+    const r = this.renderer, scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10), light = new THREE.DirectionalLight('#ffffff', 3), plane = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshLambertMaterial()), target = new THREE.WebGLRenderTarget(4, 4), px = new Uint8Array(4);
+    cam.position.z = light.position.z = 5; light.castShadow = plane.receiveShadow = true; light.shadow.mapSize.setScalar(16); scene.add(light, plane);
+    r.setRenderTarget(target); r.render(scene, cam); r.readRenderTargetPixels(target, 1, 1, 1, 1, px); r.setRenderTarget(null);
+    light.dispose(); plane.geometry.dispose(); plane.material.dispose(); target.dispose();
+    return px[0] > 60;
+  }
+
   setQuality(level, auto = false) {
     this.level = level; this.auto = auto; this.frames.length = 0;
     const q = QUALITY[level], L = this.hut.light;
-    L.castShadow = q.shadow > 0; if (q.shadow) L.shadow.mapSize.setScalar(q.shadow); L.shadow.map?.dispose(); L.shadow.map = null;
+    this.shadows ??= this.shadowsWork(); L.castShadow = this.shadows && q.shadow > 0; if (q.shadow) L.shadow.mapSize.setScalar(q.shadow); L.shadow.map?.dispose(); L.shadow.map = null;
     this.size = ''; this.resize(); this.onQuality(level, auto);
   }
 
@@ -253,7 +262,7 @@ export class View {
     this.play = { p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov, ox: 0, oy: (box[1] + box[3]) / 2 - (top + bottom) / 2 };
     const home = new THREE.PerspectiveCamera(wide ? 34 : 50, w / h), k = wide ? 1 : 0;
     home.position.set(wide ? 5 : 3.4, wide ? 9.5 : 12.5, L.Z1 + (wide ? 21 : 17)); home.lookAt(wide ? 0.5 : 0.6, 5.2 + k * 2.6, L.Z0 * 0.8);
-    this.home = { p: home.position.clone(), q: home.quaternion.clone(), f: home.fov, ox: wide ? -w * 0.2 : 0, oy: wide ? 0 : h * 0.19 };
+    this.home = { p: home.position.clone(), q: home.quaternion.clone(), f: home.fov, ox: wide ? -w * 0.2 : 0, oy: wide ? 0 : h * (h < 740 ? 0.27 : 0.19) };
     this.view = this[this.mode === 'home' ? 'home' : 'play']; this.look(this.view);
   }
   look({ p, q, f, ox, oy }) {

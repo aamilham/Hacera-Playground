@@ -466,4 +466,4 @@ try {
 } catch (e) { console.error(e); busy(true); fail('HP atau browser ini belum bisa menampilkan gambar 3D (WebGL).'); busy(true); }
 
 // Read-only state for browser tests.
-window.mahjongDebug = () => ({ room, view, calls: view?.renderer.info.render.calls, busy: Boolean(view?.queue.length || view?.dealing > view?.clock) });
+window.mahjongDebug = () => ({ room, view, calls: view?.renderer.info.render.calls, shadows: view?.shadows, busy: Boolean(view?.queue.length || view?.dealing > view?.clock) });

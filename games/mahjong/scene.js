@@ -31,7 +31,13 @@ function canvasTexture(w, h, draw) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-const glowTexture = () => canvasTexture(128, 128, (g) => { const b = g.createRadialGradient(64, 64, 0, 64, 64, 64); b.addColorStop(0, '#fff'); b.addColorStop(0.25, 'rgba(255, 255, 255, 0.5)'); b.addColorStop(1, 'rgba(255, 255, 255, 0)'); g.fillStyle = b; g.fillRect(0, 0, 128, 128); });
+// A soft white dot. Raw data, because a transparent canvas gives colored noise in Safari.
+function glowTexture(n = 64) {
+  const data = new Uint8Array(n * n * 4).fill(255);
+  for (let i = 0; i < n * n; i++) { const d = Math.min(1, Math.hypot((i % n) + 0.5 - n / 2, Math.floor(i / n) + 0.5 - n / 2) / (n / 2)); data[i * 4 + 3] = 255 * (d < 0.25 ? 1 - d * 2 : (0.5 * (1 - d)) / 0.75); }
+  const t = new THREE.DataTexture(data, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
 
 // Bamboo pole with rings
 function pole(len, r, color, at, turn) {
