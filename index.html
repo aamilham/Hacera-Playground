@@ -65,13 +65,24 @@
       box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.12);
     }
 
-    .featured {
+    .featured-row {
       margin-top: 24px;
-      padding: 20px;
       display: grid;
-      grid-template-columns: 1.4fr 1fr;
-      gap: 26px;
-      align-items: center;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    .featured {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .featured-copy {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
     }
 
     .featured-cover img {
@@ -102,11 +113,24 @@
       gap: 7px;
     }
 
-    .featured-worlds img {
+    .featured-worlds img,
+    .featured-worlds i {
       width: 100%;
       height: auto;
       border-radius: 10px;
       border: 2px solid var(--border-soft);
+    }
+
+    /* One tile from the picture of all tiles: 7 columns and 6 rows */
+    .featured-worlds i {
+      aspect-ratio: 3 / 4;
+      background: #FBF3DE url('/games/mahjong/tiles/faces-plain.webp') var(--x) var(--y) / 700% 600%;
+      border-bottom: 5px solid #C9782E;
+    }
+
+    .featured .game-meta {
+      margin-top: auto;
+      padding-top: 14px;
     }
 
     .featured .btn {
@@ -114,10 +138,114 @@
       width: 100%;
     }
 
+    .thanks {
+      position: relative;
+      overflow: hidden;
+      margin-top: 24px;
+      padding: 34px 28px;
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      color: #4A2A05;
+      background: linear-gradient(120deg, #FFD65C 0%, #FFB638 45%, #FF9A5A 100%);
+      border: 3px solid #E59A1C;
+      border-radius: 28px;
+      box-shadow: 0 8px 0 rgba(198, 122, 20, 0.45), 0 14px 28px rgba(90, 62, 40, 0.1);
+    }
+
+    /* Light rays behind the goat */
+    .thanks::before {
+      content: '';
+      position: absolute;
+      left: 104px;
+      top: 50%;
+      width: 1900px;
+      height: 1900px;
+      margin: -950px;
+      background: repeating-conic-gradient(rgba(255, 255, 255, 0.24) 0 9deg, transparent 9deg 18deg);
+      animation: rays 60s linear infinite;
+    }
+
+    @keyframes rays {
+      to { transform: rotate(360deg); }
+    }
+
+    .thanks > * {
+      position: relative;
+    }
+
+    .thanks-goat {
+      flex: none;
+      width: 152px;
+      text-align: center;
+      font-size: 6.6rem;
+      line-height: 1;
+      filter: drop-shadow(0 7px 0 rgba(122, 66, 6, 0.3));
+    }
+
+    .thanks-goat span {
+      display: block;
+      margin-bottom: -0.42em;
+      font-size: 2.1rem;
+      transform: translate(-31px, 5px) rotate(-14deg);
+    }
+
+    .thanks h2 {
+      margin: 10px 0 8px;
+      font-size: clamp(2.1rem, 5.6vw, 3.5rem);
+      line-height: 1.02;
+    }
+
+    .thanks p {
+      margin: 0;
+      font-size: 1.06rem;
+      line-height: 1.5;
+      font-weight: 700;
+    }
+
+    .thanks ul {
+      margin: 16px 0 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      list-style: none;
+    }
+
+    .thanks li {
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.78);
+      font-weight: 800;
+      font-size: 0.88rem;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .thanks::before { animation: none; }
+    }
+
     @media (max-width: 820px) {
-      .featured {
+      .featured-row {
         grid-template-columns: 1fr;
-        gap: 16px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .thanks {
+        flex-direction: column;
+        gap: 10px;
+        padding: 24px 18px;
+        border-radius: 22px;
+        text-align: center;
+      }
+
+      .thanks::before {
+        left: 50%;
+        top: 90px;
+      }
+
+      .thanks ul {
+        justify-content: center;
       }
     }
 
@@ -226,8 +354,11 @@
         display: none;
       }
 
-      .featured {
+      .featured-row {
         margin-top: 16px;
+      }
+
+      .featured {
         padding: 16px;
       }
 
@@ -274,6 +405,7 @@
       </div>
     </section>
 
+    <div class="featured-row">
     <section class="card featured" aria-labelledby="featuredTitle">
       <a class="featured-cover" href="/games/golf/" tabindex="-1" aria-hidden="true">
         <img src="/covers/golf-rusuh.webp" width="1200" height="750" alt="" />
@@ -301,9 +433,55 @@
       </div>
     </section>
 
+    <section class="card featured" aria-labelledby="featuredTitle2">
+      <a class="featured-cover" href="/games/mahjong/" tabindex="-1" aria-hidden="true">
+        <img src="/covers/mahjong-kampung.webp" width="1200" height="750" alt="" />
+      </a>
+      <div class="featured-copy">
+        <div class="game-top">
+          <span class="pill pill-amber">⭐ Game Unggulan</span>
+          <span class="pill pill-sky">1–4 Pemain</span>
+        </div>
+        <h2 id="featuredTitle2">Mahjong Kampung</h2>
+        <p>
+          Mahjong 3D di pos ronda malam-malam. Main santai dengan aturan gampang, atau kompetitif pakai aturan ORAMA 108. Pemula dibantu tutorial dan saran ubin.
+        </p>
+        <div class="featured-worlds">
+          <i role="img" aria-label="1 Bambu" title="1 Bambu" style="--x:66.667%;--y:40%"></i>
+          <i role="img" aria-label="1 Koin" title="1 Koin" style="--x:33.333%;--y:20%"></i>
+          <i role="img" aria-label="Naga Merah" title="Naga Merah" style="--x:50%;--y:80%"></i>
+          <i role="img" aria-label="5 Wan" title="5 Wan" style="--x:66.667%;--y:0%"></i>
+          <i role="img" aria-label="Kamboja" title="Kamboja" style="--x:16.667%;--y:100%"></i>
+          <i role="img" aria-label="Musim Layangan" title="Musim Layangan" style="--x:100%;--y:100%"></i>
+        </div>
+        <div class="game-meta">Meja 3D • Lawan Bot / Online Room</div>
+        <div class="game-credit">Dibuat oleh ipan</div>
+        <a class="btn btn-primary" href="/games/mahjong/">Main Sekarang →</a>
+      </div>
+    </section>
+    </div>
+
+    <section class="thanks" aria-labelledby="thanksTitle">
+      <div class="thanks-goat" aria-hidden="true"><span>👑</span>🐐</div>
+      <div>
+        <span class="pill pill-amber">Developer paling GOATED se-Nusantara</span>
+        <h2 id="thanksTitle">Terima kasih, ipan!</h2>
+        <p>
+          Disuruh bikin golf, jadinya rusuh. Disuruh bikin mahjong, gunungnya sampai meletus.
+          Kalau ngoding ada Ballon d'Or, lemari ipan sudah nggak muat. Kami cuma numpang main di zamannya.
+        </p>
+        <ul>
+          <li>🏆 Ballon d'Or Ngoding × 8</li>
+          <li>✨ Aura +999.999</li>
+          <li>🐛 Bug kabur begitu dia login</li>
+          <li>🫡 Rekan kerja: Messi, Zidane, Haaland</li>
+        </ul>
+      </div>
+    </section>
+
     <div class="section-head">
       <h2>🎮 Pilih Permainan</h2>
-      <span class="pill pill-muted">10 Tersedia • 1 Segera Hadir</span>
+      <span class="pill pill-muted">11 Tersedia • 1 Segera Hadir</span>
     </div>
 
     <section class="games-grid">
