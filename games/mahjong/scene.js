@@ -300,7 +300,7 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 
 // ---------- The cloth on the table: batik with rain clouds and a border of gold ----------
 
-const FIELD = ['#1450bb', '#1147aa', '#0f3e9a', '#0d368a', '#0b2f7b', '#0a286d'], GROUND = '#092d7c', LINE = '#2866c8', GOLD = '#c08c38', DARK = '#3a0c1c';
+const FIELD = ['#1c4c98', '#184388', '#153a79', '#12326a', '#0f2a5c', '#0c234f'], GROUND = '#0d2b60', LINE = '#3f78bd', GOLD = '#c08c38', DARK = '#3a0c1c';
 const LOBES = [[0, 0, 0.92], [-1.05, 0.16, 0.72], [1.10, 0.22, 0.68], [-1.95, 0.46, 0.46], [2.0, 0.5, 0.44], [-2.58, 0.68, 0.24], [2.62, 0.70, 0.22], [-0.52, -0.52, 0.56], [0.60, -0.50, 0.46], [0, 0.62, 0.40]];
 /** Draw it once in a picture. Mega mendung: clouds in many layers. Parang: rows of bent knives. w, d: size of the cloth. */
 function batik(w, d) {
@@ -313,7 +313,7 @@ function batik(w, d) {
   };
   for (let j = 0, y = -d / 2 + 1; y < d / 2 + 2; j++, y += 1.72) for (let i = -1; i < w / 4.6 + 1; i++) cloud(-w / 2 + (i + (j % 2) / 2) * 4.6 + r() * 0.4, y + r() * 0.25, 0.80 + r() * 0.16, r() < 0.5 ? 1 : -1, j % 2 ? -1 : 1);
   // The clouds get calm toward the middle, because the tiles lie there.
-  x.save(); x.scale(w / 2, d / 2); const calm = x.createRadialGradient(0, 0, 0, 0, 0, 1.1); calm.addColorStop(0, '#0a3692bb'); calm.addColorStop(0.55, '#0a369270'); calm.addColorStop(1, '#0a369200'); x.fillStyle = calm; x.fillRect(-1, -1, 2, 2); x.restore();
+  x.save(); x.scale(w / 2, d / 2); const calm = x.createRadialGradient(0, 0, 0, 0, 0, 1.1); calm.addColorStop(0, '#103470bb'); calm.addColorStop(0.55, '#10347070'); calm.addColorStop(1, '#10347000'); x.fillStyle = calm; x.fillRect(-1, -1, 2, 2); x.restore();
   // A round flower in the middle: petals of kawung. It is a frame for the tray of the marker tile.
   const R = Math.min(w, d) * 0.23; x.save(); x.strokeStyle = GOLD; x.globalAlpha = 0.45; x.fillStyle = GROUND;
   const ring = (q, l) => { x.beginPath(); x.arc(0, 0, q, 0, 7); x.lineWidth = l; x.stroke(); }; x.beginPath(); x.arc(0, 0, R, 0, 7); x.fill(); ring(R, 0.07); ring(R * 0.94, 0.025);
