@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  compile, AREA, placeBalls, spawnSpot, spawnSpots,
   CARDS, CARD_ORDER, cardPlan, pathAt, DT, MAX_T, POINTS, R, SHOT_SPEED, SPEED_CAP, cleanShot, decodePath, navCost, newHole, previewShot, rng, simulate, startEvent
 } from '../games/golf/engine.js';
+import { COURSES } from '../games/golf/worlds/all-courses.js';
 import { disc, lane, post, rect, ring, wall } from '../games/golf/kit.js';
 
 const UP = Math.PI / 2;
@@ -281,4 +283,16 @@ test('navigation: a closed wall removes the route, and a flag opens it', () => {
   assert.equal(navCost(h, st, st.balls[0]), Infinity);
   st.flags.open = 0;
   assert.ok(navCost(h, st, st.balls[0]) < 60);
+});
+
+test('spawn area: big on every hole, balls never overlap, and a place outside moves to the closest one inside', () => {
+  for (const c of COURSES) for (const h of c.holes) {
+    const spots = spawnSpots(h); assert.equal(spots.length, (AREA.side * 20 + 1) * ((AREA.back + AREA.front) * 10 + 1), `${c.id} ${h.name}: the picture shows the whole area`);
+    const st = newHole(h, 6), far = spawnSpot(h, 50, -50); assert.ok(spots.some((p) => p.x === far.x && p.z === far.z));
+    for (const at of [Array(6).fill(far), Array(6).fill({ x: spots[300].x, z: spots[300].z }), [far, null, far, null, null, far]]) {
+      const s = placeBalls(h, st, at);
+      s.balls.forEach((b, i) => { assert.ok(!at[i] || spots.some((p) => p.x === b.x && p.z === b.z)); assert.ok(navCost(h, s, b) < 200); assert.deepEqual(b.homes, [[b.x, b.y, b.z]]); for (const q of s.balls.slice(i + 1)) assert.ok(Math.hypot(b.x - q.x, b.z - q.z) >= R * 2); });
+    }
+    const C = compile(h); assert.ok(C.coins.length >= 10 && C.coins.filter((p) => p.v === 3).length === 1, `${c.id} ${h.name}: coins`);
+  }
 });

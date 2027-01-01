@@ -1,7 +1,7 @@
 // Golf Rusuh room logic. Pure JavaScript, no I/O. Every function gets `now` (ms), so tests can control time.
 // The Cloudflare Worker runs it for online play. solo-worker.js runs it for solo play.
-import { AIM_TIME, CARDS, MAX_ROUNDS, cardPlan, cleanShot, newHole, playTime, revealTimes, rng, simulate, startEvent } from './engine.js';
-import { BOTS, botShop, botShot, styleOf } from './bots.js';
+import { AIM_TIME, CARDS, MAX_ROUNDS, cardPlan, cleanShot, newHole, playTime, placeBalls, revealTimes, rng, simulate, spawnSpot, startEvent } from './engine.js';
+import { BOTS, botReroll, botShop, botShot, botSpot, styleOf } from './bots.js';
 import { reactText } from './emotes.js';
 import { WORLDS } from './worlds/index.js';
 
@@ -9,7 +9,7 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 export const MAX_CARDS = 3;
 export const HOLE_COINS = 2; // every player gets this after a hole, so the shop is always useful
-export const TIME = { load: 45000, intro: 6500, aim: AIM_TIME * 1000, grace: 700, settle: 1100, event: 1400, result: 3600, bestMax: 8000, shop: 12000 };
+export const TIME = { load: 45000, intro: 6500, aim: AIM_TIME * 1000, grace: 700, settle: 1100, event: 1400, result: 3600, bestMax: 8000, shop: 18000 };
 
 const courses = new Map();
 export const registerCourse = (c) => courses.set(c.id, c);
@@ -140,6 +140,8 @@ export function actGolf(room, id, data, now) {
       if (room.st.balls[room.players.indexOf(p)].done) return fail('Bolamu sudah masuk.');
       const shot = cleanShot(data.shot, p);
       if (!shot) return fail('Tembakan tidak valid.');
+      // In round 1 the places are still secret, so nobody can swap.
+      if (room.st.round === 1) { if (shot.at) shot.at = spawnSpot(holeOf(room), shot.at.x, shot.at.z); if (shot.card?.id === 'tukar') delete shot.card; } else delete shot.at;
       p.shot = shot;
       return done();
     }
@@ -156,6 +158,13 @@ export function actGolf(room, id, data, now) {
       if (p.cards.length >= MAX_CARDS) return fail(`Kartumu sudah penuh (maksimal ${MAX_CARDS}).`);
       if (p.coins < cost) return fail('Koinmu kurang.');
       p.coins -= cost; p.cards.push(p.offers[i]); p.offers[i] = null;
+      return done();
+    }
+    case 'reroll': {
+      if (room.phase !== 'shop' || !p.offers) return fail('Toko sedang tutup.');
+      if (p.cards.length >= MAX_CARDS) return fail(`Kartumu sudah penuh (maksimal ${MAX_CARDS}).`);
+      if (p.coins < rerollCost(p)) return fail('Koinmu kurang.');
+      reroll(room, room.players.indexOf(p));
       return done();
     }
     default: return fail('Aksi tidak dikenal.');
@@ -242,11 +251,18 @@ function reveal(room, now) {
   const hole = holeOf(room), st = room.st;
   room.players.forEach((p, i) => {
     if (st.balls[i].done) p.shot = null;
-    else if (!p.shot && !active(room, p)) p.shot = cleanShot(botShot(hole, st, i, p.cards, random(room, room.holeNo, st.round, i), styleOf(p.bot && p.name)), p);
+    else if (!p.shot && !active(room, p)) {
+      // Round 1: a bot knows only the standard places of the others, not the places that they chose.
+      const r = random(room, room.holeNo, st.round, i), style = styleOf(p.bot && p.name), at = st.round === 1 && botSpot(hole, st, i, r, style);
+      const mine = at ? { ...st, balls: st.balls.map((b, j) => (j === i ? { ...b, ...at } : b)) } : st;
+      p.shot = cleanShot({ ...botShot(hole, mine, i, p.cards, r, style), ...(at ? { at } : {}) }, p);
+      if (at && p.shot.card?.id === 'tukar') delete p.shot.card;
+    }
   });
   const shots = room.players.map((p) => p.shot);
   if (!shots.some(Boolean)) return false;
-  phase(room, 'reveal', now + revealTimes(cardPlan(hole, st, shots).length).total * 1000);
+  if (st.round === 1) room.st = placeBalls(hole, st, shots.map((s) => s?.at)); // now everybody sees the places
+  phase(room, 'reveal', now + revealTimes(cardPlan(hole, room.st, shots).length).total * 1000);
   return true;
 }
 
@@ -266,12 +282,26 @@ function launch(room, now) {
   return { type: 'launch', replay: res.replay };
 }
 
+// Three different cards, and none of the cards that were there before
+function offer(r, old = []) {
+  const out = [];
+  while (out.length < 3) { const c = pickCard(r); if (!out.includes(c) && !old.includes(c)) out.push(c); }
+  return out;
+}
+/** New cards in the shop cost 1 coin, then 2, then 3. The next shop starts at 1 again. */
+const rerollCost = (p) => 1 + (p.rerolls || 0);
+function reroll(room, i) {
+  const p = room.players[i];
+  p.coins -= rerollCost(p); p.rerolls = (p.rerolls || 0) + 1;
+  p.offers = offer(random(room, 200 + room.holeNo + p.rerolls * 1000, i), p.offers);
+}
+
 function shop(room, now) {
   room.players.forEach((p, i) => {
     const r = random(room, 200 + room.holeNo, i);
-    p.offers = [];
-    while (p.offers.length < 3) { const c = pickCard(r); if (!p.offers.includes(c)) p.offers.push(c); }
-    if (p.bot) for (const k of botShop(p.offers, p.cards, p.coins, styleOf(p.name))) { p.coins -= CARDS[p.offers[k]].cost; p.cards.push(p.offers[k]); p.offers[k] = null; }
+    p.offers = offer(r); p.rerolls = 0;
+    const buy = () => { for (const k of botShop(p.offers, p.cards, p.coins, styleOf(p.name))) { p.coins -= CARDS[p.offers[k]].cost; p.cards.push(p.offers[k]); p.offers[k] = null; } };
+    if (p.bot) { while (botReroll(p.offers, p.cards, p.coins, rerollCost(p), styleOf(p.name))) reroll(room, i); buy(); }
   });
   phase(room, 'shop', now + TIME.shop);
 }
@@ -324,6 +354,6 @@ export function viewFor(room, id, now) {
     worlds: room.worlds, holeNo: room.holeNo, holeCount: holeCount(room), st: room.st, best: room.phase === 'result' ? room.best : null, shots: room.phase === 'reveal' ? room.players.map((p) => p.shot) : null,
     you, host: room.players.findIndex((p) => p.id === room.hostId),
     players: room.players.map((p) => ({ name: p.name, color: p.color, bot: p.bot, on: p.bot || p.connected, loaded: p.loaded >= worldIndex(room), locked: Boolean(p.shot), ready: p.ready, score: p.score, coins: p.coins, cards: p.cards.length, holes: p.holes, stats: p.stats })),
-    me: me ? { cards: me.cards, shot: me.shot, offers: me.offers } : null
+    me: me ? { cards: me.cards, shot: me.shot, offers: me.offers, reroll: rerollCost(me) } : null
   };
 }

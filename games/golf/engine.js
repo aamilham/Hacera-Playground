@@ -289,7 +289,7 @@ export function compile(hole) {
     pads: (hole.pads || []).map((p) => ({ y: top(p.x, p.z), ...p })),
     switches: (hole.switches || []).map((p) => ({ y: top(p.x, p.z), ...p })),
     strikes: hole.strikes || [],
-    coins: (hole.coins || []).map((c) => ({ x: c[0], z: c[1], y: c[2] ?? top(c[0], c[1]) })),
+    coins: (hole.coins || []).map((c) => ({ x: c[0], z: c[1], y: c[2] ?? top(c[0], c[1]), v: c[3] || 1 })), // v: worth
     killY: hole.killY ?? yMin - 6,
     nav: new Map()
   };
@@ -335,6 +335,54 @@ export function newHole(hole, players) {
       return { x, y, z, done: 0, homes: [[x, y, z]] };
     })
   };
+}
+
+// ---------- Spawn area: before the first shot, every player puts the ball down in this area ----------
+
+export const AREA = { side: 1.5, back: 1.2, front: 0.8, step: 0.1 };
+const spawnCache = new WeakMap();
+/** All places of the spawn area, on a fine grid: safe floor around the start, away from walls and edges. */
+export function spawnSpots(hole) {
+  let out = spawnCache.get(hole);
+  if (out) return out;
+  const C = compile(hole), [sx, sz, a = Math.PI / 2] = hole.spawn, c = Math.cos(a), s = Math.sin(a), y0 = C.top(sx, sz), n = (v) => Math.round(v / AREA.step);
+  const floorAt = (x, z) => C.floors.some((f) => !f.S.hazard && !f.when && !f.weak && inPoly(f.poly, x, z) && Math.abs(C.height(f, x, z) - y0) < 0.5);
+  const walls = C.segs.filter((w) => isOn(w, {})), things = [...C.portals.flatMap((p) => [p.a, p.b]), ...C.pads.map((p) => [p.x, p.z]), ...C.carries.map((q) => q.at), ...C.switches.map((p) => [p.x, p.z])];
+  const ok = (x, z) => floorAt(x, z) && Math.abs(C.top(x, z) - y0) < 0.5 && walls.every((w) => segDist(w, x, z) > R + 0.07) && things.every((p) => Math.hypot(p[0] - x, p[1] - z) > 1)
+    && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => { const ex = x + Math.cos(k * 0.7854) * 0.3, ez = z + Math.sin(k * 0.7854) * 0.3; return floorAt(ex, ez) || walls.some((w) => segDist(w, ex, ez) < 0.16); });
+  const grid = new Map();
+  for (let i = -n(AREA.back); i <= n(AREA.front); i++) for (let j = -n(AREA.side); j <= n(AREA.side); j++) {
+    const u = i * AREA.step, v = j * AREA.step, x = sx + c * u - s * v, z = sz + s * u + c * v;
+    if (ok(x, z)) grid.set(`${i},${j}`, { i, j, x, z, y: C.top(x, z) });
+  }
+  // Only the part around the start: a wall can cut the rest off.
+  const seen = new Set(), next = [[...grid.values()].reduce((m, p) => (p.i * p.i + p.j * p.j < m.i * m.i + m.j * m.j ? p : m))];
+  while (next.length) { const p = next.pop(), k = `${p.i},${p.j}`; if (seen.has(k)) continue; seen.add(k); for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = grid.get(`${p.i + di},${p.j + dj}`); if (q) next.push(q); } }
+  out = [...grid.values()].filter((p) => seen.has(`${p.i},${p.j}`));
+  spawnCache.set(hole, out);
+  return out;
+}
+
+const nearest = (spots, x, z) => spots.reduce((m, p) => ((p.x - x) ** 2 + (p.z - z) ** 2 < (m.x - x) ** 2 + (m.z - z) ** 2 ? p : m));
+/** The place of the spawn area that is closest to a point. */
+export const spawnSpot = (hole, x, z) => { const p = nearest(spawnSpots(hole), x, z); return { x: p.x, z: p.z }; };
+
+/** Put all balls on the places that the players chose ({ x, z } or null for the standard place). Balls that are too close move a little apart. */
+export function placeBalls(hole, st, at) {
+  const spots = spawnSpots(hole), gap = R * 2 + 0.06, p = st.balls.map((b, i) => ({ x: at[i]?.x ?? b.x, z: at[i]?.z ?? b.z }));
+  for (let n = 0; n < 30; n++) for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) {
+    let dx = p[j].x - p[i].x, dz = p[j].z - p[i].z, d = Math.sqrt(dx * dx + dz * dz);
+    if (d >= gap) continue;
+    if (d < 0.001) { dx = j % 2 ? 1 : 0; dz = j % 2 ? 0 : 1; d = 1; }
+    const k = (gap + 0.01 - (d === 1 ? 0 : d)) / 2 / d; p[i].x -= dx * k; p[i].z -= dz * k; p[j].x += dx * k; p[j].z += dz * k;
+  }
+  const done = [], clear = (s) => done.every((o) => (o.x - s.x) ** 2 + (o.z - s.z) ** 2 >= (R * 2 + 0.01) ** 2);
+  p.forEach((q, i) => {
+    const b = st.balls[i], own = { x: b.x, z: b.z, y: b.y - R }; // a player without a choice stays exactly at the standard place when it is free
+    if (!at[i] && q.x === b.x && q.z === b.z && clear(own)) return done.push(own);
+    const free = spots.filter(clear); done.push(nearest(free.length ? free : spots, q.x, q.z));
+  });
+  return { ...st, balls: st.balls.map((b, i) => { const { x, z, y } = done[i]; return { ...b, x, y: y + R, z, homes: [[x, y + R, z]] }; }) };
 }
 
 // Set the event flag when its round starts. Returns the event, or null.
@@ -403,6 +451,7 @@ export function cleanShot(raw, player) {
   const [a, p, d] = [raw.a, raw.p, raw.d ?? 0].map((v) => (typeof v === 'number' ? v : NaN));
   if (![a, p, d].every(Number.isFinite)) return null;
   const shot = { a: a % (Math.PI * 2), p: clamp(p, 0.04, 1), d: Math.round(clamp(d, 0, MAX_DELAY) * 10) / 10 };
+  if (Number.isFinite(raw.at?.x) && Number.isFinite(raw.at?.z)) shot.at = { x: raw.at.x, z: raw.at.z };
   const c = raw.card;
   if (c && Object.hasOwn(CARDS, c.id) && player.cards.includes(c.id)) {
     const kind = CARDS[c.id].aim;
@@ -929,8 +978,8 @@ export function simulate(hole, st, shots, opts = {}) {
       if (taken.has(i)) continue;
       const c = C.coins[i];
       for (const b of balls) if (b.live && (b.x - c.x) ** 2 + (b.z - c.z) ** 2 < 0.36 && Math.abs(b.y - R - c.y) < 0.8) {
-        taken.add(i); gains[b.i].coins++;
-        ev('coin', { b: b.i, i });
+        taken.add(i); gains[b.i].coins += c.v;
+        ev('coin', { b: b.i, i, v: c.v });
         break;
       }
     }

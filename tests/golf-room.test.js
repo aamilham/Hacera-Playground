@@ -172,6 +172,27 @@ test('Copet: two thieves who hit each other get the same result in every seat', 
   }
 });
 
+test('spawn area: the place is secret until the reveal, always inside the area, and only for round 1', () => {
+  const x = aiming(), start = structuredClone(x.room.st.balls);
+  x.room.players[0].cards = ['tukar']; x.shoot('a', { a: 1.5, p: 0.3, at: { x: 1.2, z: 0.5 }, card: { id: 'tukar', to: 1 } });
+  assert.equal(x.room.players[0].shot.card, undefined, 'no swap while the places are secret');
+  const seen = JSON.stringify(x.see('b')); assert.ok(!seen.includes('"at"')); assert.deepEqual(x.see('b').st.balls, start); assert.deepEqual(x.see('a').me.shot.at, x.room.players[0].shot.at);
+  x.shoot('b', { a: 1.5, p: 0.3, at: { x: 900, z: -900 } }); assert.equal(x.room.phase, 'reveal');
+  const [a, b] = x.see('b').st.balls; assert.ok(Math.hypot(a.x - 1.2, a.z - 0.5) < 0.1); assert.ok(Math.abs(b.x) <= 1.6 && Math.abs(b.z) <= 1.3); assert.deepEqual(a.homes, [[a.x, a.y, a.z]]);
+  assert.ok(x.see('b').shots[0].at); for (let i = 0; i < 80 && x.room.st.round < 2; i++) x.next(); x.until('aim');
+  const before = structuredClone(x.room.st.balls); x.shoot('a', { a: 1.5, p: 0.3, at: { x: 0, z: 0 } }); assert.equal(x.room.players[0].shot.at, undefined); assert.deepEqual(x.room.st.balls, before);
+  for (const at of [null, 5, {}, { x: '1', z: 0 }, { x: NaN, z: 0 }]) { const y = aiming(); assert.ok(y.shoot('a', { a: 1, p: 0.3, at }).ok); assert.equal(y.room.players[0].shot.at, undefined); }
+});
+
+test('shop: new cards cost 1, then 2, then 3, and the next shop starts at 1 again', () => {
+  const x = aiming(); assert.equal(x.act('a', 'reroll').ok, false, 'not outside the shop'); x.until('shop');
+  const p = x.room.players[0]; p.cards = []; p.coins = 5; const first = [...p.offers], other = [...x.room.players[1].offers];
+  assert.ok(x.act('a', 'reroll').ok); assert.equal(p.coins, 4); assert.ok(p.offers.every((c) => !first.includes(c))); assert.equal(new Set(p.offers).size, 3); assert.deepEqual(x.room.players[1].offers, other);
+  assert.equal(x.see('a').me.reroll, 2); assert.ok(x.act('a', 'reroll').ok); assert.equal(p.coins, 2); assert.equal(x.act('a', 'reroll').ok, false, '3 coins now');
+  p.coins = 9; p.cards = ['es', 'es', 'es']; assert.equal(x.act('a', 'reroll').ok, false, 'the hand is full');
+  x.act('a', 'ready', { phase: 'shop' }); x.act('b', 'ready', { phase: 'shop' }); x.until('shop'); assert.equal(x.see('a').me.reroll, 1);
+});
+
 test('shop: buy with coins, hand limit, and price check', () => {
   const x = aiming();
   x.until('shop');

@@ -1,5 +1,5 @@
 // Bot players. Pure JavaScript. A bot tries shots in the engine and picks a robust one.
-import { CARDS, MAX_ROUNDS, R, SHOT_SPEED, SURF, navCost, navPath, simulate } from './engine.js';
+import { CARDS, MAX_ROUNDS, R, SHOT_SPEED, SURF, navCost, navPath, simulate, spawnSpots } from './engine.js';
 
 const S = SURF.stone;
 const reachOf = (p) => { const v = p * SHOT_SPEED; return v / S.k - (S.a / (S.k * S.k)) * Math.log(1 + (S.k * v) / S.a); };
@@ -129,6 +129,26 @@ export function botShot(hole, st, i, cards, rand, style = NORMAL) {
   shot.p = Math.min(1, Math.max(0.06, shot.p * (1 + gauss(rand) * style.power * miss)));
   return shot;
 }
+
+/** Where a bot puts its ball before the first shot: the place with the best simple shot from a few random places. */
+export function botSpot(hole, st, i, rand, style = NORMAL) {
+  const spots = spawnSpots(hole);
+  let best = null, bv = Infinity;
+  for (let n = 0; n < 2 + style.think; n++) {
+    const { x, y, z } = spots[Math.floor(rand() * spots.length)], at = { x, y: y + R, z }, me = { ...st, balls: st.balls.map((b, j) => (j === i ? { ...b, ...at } : b)) };
+    const path = navPath(hole, me, x, z, y);
+    for (const d of [5, 10]) {
+      const q = path[Math.min(path.length - 1, d * 2)], r = q && simulate(hole, me, st.balls.map((_, j) => (j === i ? { a: Math.atan2(q.z - z, q.x - x), p: powerFor(Math.hypot(q.x - x, q.z - z) * 1.1), d: 0 } : null)), { only: i, limit: 7 });
+      if (!r) continue;
+      const g = r.gains[i], v = (g.sunk ? -12 : navCost(hole, r.st, r.st.balls[i]) + (g.out ? style.fall : 0)) - g.coins * style.coin;
+      if (v < bv) { bv = v; best = at; }
+    }
+  }
+  return best || (({ x, y, z }) => ({ x, y: y + R, z }))(spots[0]);
+}
+
+/** Does a bot pay for new cards? Only when it likes none of the offers and still has coins for a card after that. */
+export const botReroll = (offers, cards, coins, cost, style = NORMAL) => cards.length < 3 && cost <= 2 && coins >= cost + 4 && !offers.some((id) => style.like.includes(id));
 
 /** Cards that a bot buys, as indexes into its offers: first the cards that it likes, then the most expensive ones. */
 export function botShop(offers, cards, coins, style = NORMAL) {

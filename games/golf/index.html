@@ -35,6 +35,7 @@
       <div class="dock-row"><div id="hand"></div><button id="cancelBtn" class="round-btn" type="button" aria-label="Batalkan bidikan"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button><button id="fireBtn" type="button">Kunci Tembakan</button><button id="editBtn" type="button" hidden>Ubah</button></div>
     </div>
     <button id="skipBtn" type="button" hidden>Lewati</button>
+    <button id="moveBtn" type="button" hidden>📍 Pindah tempat</button>
     <button id="mapBtn" class="round-btn" type="button" aria-label="Lihat seluruh lubang" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
   </div>
 
@@ -84,7 +85,7 @@
   </section>
 
   <section id="result" class="sheet" hidden><div class="best" id="bestTag"></div><header><h2 id="resultTitle"></h2><button id="resultSkip" class="link" type="button">Lewati</button></header><ol id="resultList"></ol></section>
-  <section id="shop" class="sheet" hidden><header><h2>Toko Kartu</h2><b id="shopCoins"></b></header><div id="offers"></div><p id="shopNote"></p><button id="shopDone" class="big" type="button">Siap</button></section>
+  <section id="shop" class="sheet" hidden><header><h2>Toko Kartu</h2><b id="shopCoins"></b></header><div id="offers"></div><button id="rerollBtn" type="button"></button><p id="shopNote"></p><button id="shopDone" class="big" type="button">Siap</button></section>
   <section id="over" class="screen" hidden><h2>Hasil Akhir</h2><div id="podium"></div><div class="table"><table id="card"></table></div><footer><button id="againBtn" class="big" type="button">Main Lagi</button><button id="overLeave" class="link" type="button">Keluar</button></footer></section>
 
   <section id="tutorial" class="screen" hidden><div id="tutStage"></div><h2 id="tutTitle"></h2><p id="tutText"></p><div id="tutDots"></div><div class="tut-actions"><button id="tutSkip" class="link" type="button">Lewati</button><button id="tutNext" class="big" type="button">Lanjut</button></div></section>
