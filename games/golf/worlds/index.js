@@ -39,7 +39,7 @@ export const WORLDS = [
   },
   {
     id: 'permen', name: 'Kota Permen', look: 'Kota kue di atas sungai cokelat', tip: 'Agar-agar hijau melempar bola ke tingkat atas. Hindari karamel, bola hampir berhenti di sana.',
-    colors: ['#ff86ad', '#5b2c18'], files: {  }, js: 74723
+    colors: ['#ff86ad', '#5b2c18'], files: {  }, js: 74722
   },
   {
     id: 'makam', name: 'Makam Pasir', look: 'Makam emas gelap dengan sorotan matahari', tip: 'Tunggu pintu kamar putar sejajar jalur, lalu pukul. Pasir menahan laju bola.',

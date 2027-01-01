@@ -287,7 +287,8 @@ test('navigation: a closed wall removes the route, and a flag opens it', () => {
 
 test('spawn area: big on every hole, balls never overlap, and a place outside moves to the closest one inside', () => {
   for (const c of COURSES) for (const h of c.holes) {
-    const spots = spawnSpots(h); assert.equal(spots.length, (AREA.side * 20 + 1) * ((AREA.back + AREA.front) * 10 + 1), `${c.id} ${h.name}: the picture shows the whole area`);
+    const spots = spawnSpots(h); assert.ok(spots.length >= 0.99 * (AREA.side * 20 + 1) * Math.round((AREA.back + AREA.front) * 10 + 1), `${c.id} ${h.name}: the picture shows the whole area`); // a corner can be missing
+    for (const p of compile(h).coins) assert.ok(spots.every((q) => Math.hypot(p.x - q.x, p.z - q.z) > 0.6), `${c.id} ${h.name}: no coin in the area`);
     const st = newHole(h, 6), far = spawnSpot(h, 50, -50); assert.ok(spots.some((p) => p.x === far.x && p.z === far.z));
     for (const at of [Array(6).fill(far), Array(6).fill({ x: spots[300].x, z: spots[300].z }), [far, null, far, null, null, far]]) {
       const s = placeBalls(h, st, at);

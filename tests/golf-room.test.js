@@ -178,7 +178,7 @@ test('spawn area: the place is secret until the reveal, always inside the area, 
   assert.equal(x.room.players[0].shot.card, undefined, 'no swap while the places are secret');
   const seen = JSON.stringify(x.see('b')); assert.ok(!seen.includes('"at"')); assert.deepEqual(x.see('b').st.balls, start); assert.deepEqual(x.see('a').me.shot.at, x.room.players[0].shot.at);
   x.shoot('b', { a: 1.5, p: 0.3, at: { x: 900, z: -900 } }); assert.equal(x.room.phase, 'reveal');
-  const [a, b] = x.see('b').st.balls; assert.ok(Math.hypot(a.x - 1.2, a.z - 0.5) < 0.1); assert.ok(Math.abs(b.x) <= 1.6 && Math.abs(b.z) <= 1.3); assert.deepEqual(a.homes, [[a.x, a.y, a.z]]);
+  const [a, b] = x.see('b').st.balls; assert.ok(Math.hypot(a.x - 1.2, a.z - 0.5) < 0.1); assert.ok(Math.abs(b.x) <= 2.1 && Math.abs(b.z) <= 1.5); assert.deepEqual(a.homes, [[a.x, a.y, a.z]]);
   assert.ok(x.see('b').shots[0].at); for (let i = 0; i < 80 && x.room.st.round < 2; i++) x.next(); x.until('aim');
   const before = structuredClone(x.room.st.balls); x.shoot('a', { a: 1.5, p: 0.3, at: { x: 0, z: 0 } }); assert.equal(x.room.players[0].shot.at, undefined); assert.deepEqual(x.room.st.balls, before);
   for (const at of [null, 5, {}, { x: '1', z: 0 }, { x: NaN, z: 0 }]) { const y = aiming(); assert.ok(y.shoot('a', { a: 1, p: 0.3, at }).ok); assert.equal(y.room.players[0].shot.at, undefined); }

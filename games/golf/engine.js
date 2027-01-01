@@ -339,7 +339,7 @@ export function newHole(hole, players) {
 
 // ---------- Spawn area: before the first shot, every player puts the ball down in this area ----------
 
-export const AREA = { side: 1.5, back: 1.2, front: 0.8, step: 0.1 };
+export const AREA = { side: 2, back: 1.4, front: 1.2, step: 0.1 };
 const spawnCache = new WeakMap();
 /** All places of the spawn area, on a fine grid: safe floor around the start, away from walls and edges. */
 export function spawnSpots(hole) {
