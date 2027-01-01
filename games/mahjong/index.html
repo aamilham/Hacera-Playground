@@ -58,6 +58,7 @@
     <div class="push"></div>
     <div id="lobbyMode" class="modes"></div>
     <div id="seats"></div>
+    <button id="rulesBtn" class="row go" type="button" hidden><span>⚙️ Aturan meja<small id="rulesSum"></small></span><b>›</b></button>
     <p id="lobbyNote"></p>
     <button id="startBtn" class="big" type="button">Mulai</button>
   </section>
@@ -93,6 +94,20 @@
       <button id="leaveBtn" class="row danger" type="button"><span>Keluar dari meja</span></button>
     </div>
     <button id="closeSettings" class="big" type="button">Tutup</button>
+  </dialog>
+  <dialog id="rules" aria-labelledby="rulesTitle"><h2 id="rulesTitle">Aturan Meja</h2>
+    <div class="scroll">
+      <p id="rulesNote">Cuma host yang bisa ganti.</p>
+      <h3>Waktu</h3>
+      <label class="row"><span>Waktu giliran<small>Habis waktu, ubin dibuang otomatis</small></span><select data-rule="turn"></select></label>
+      <label class="row"><span>Waktu ambil buangan<small>Buat Pong, Kong, Chow, dan menang</small></span><select data-rule="claim"></select></label>
+      <label id="ruleRounds" class="row"><span>Panjang match</span><select data-rule="rounds"></select></label>
+      <h3>Bantuan dan reaksi</h3>
+      <button class="row" type="button" data-rule="tip" role="switch"><span>Saran ubin untuk dibuang 💡</span><b></b></button>
+      <button class="row" type="button" data-rule="wait" role="switch"><span>Kabar “Tinggal 1 ubin!”</span><b></b></button>
+      <button class="row" type="button" data-rule="react" role="switch"><span>Reaksi dan lempar-lemparan</span><b></b></button>
+    </div>
+    <button id="closeRules" class="big" type="button">Selesai</button>
   </dialog>
   <dialog id="rows" aria-labelledby="rowsTitle"><header><h2 id="rowsTitle">Daftar Poin</h2><button id="closeRows" class="round-btn" type="button" aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></header><nav id="rowsNav" aria-label="Kelompok poin"></nav><div id="rowsList" class="scroll"></div></dialog>
   <div id="toast" role="alert" hidden></div>

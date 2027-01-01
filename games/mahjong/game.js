@@ -7,6 +7,7 @@ import { EMOJI, SAY, THROW, botReact, reactText } from './emotes.js';
 import { tileHtml } from './faces.js';
 import { MIN, ROWS, waitsFor } from './orama.js';
 import { View } from './view.js';
+import { LIMITS, RULES } from './room.js';
 import * as sound from './audio.js';
 import { showPoints, tutorial } from './tutorial.js';
 
@@ -25,6 +26,7 @@ let choice = '', resultAt = 0, sheet = '';
 let held = null; // the points of this round for each seat that are still on their way. The plates do not count them yet.
 let lesson = null; // closes the scenes that explain the game in the lobby
 let again = false; // solo: the person wants the next match
+const allowed = (k) => room?.rules?.[k] !== false; // the host can forbid the hints and the reactions
 const wish = () => ({ mode: store.get('mode') === 'orama' ? 'orama' : 'santai', level: store.get('level') === 'lanjutan' ? 'lanjutan' : 'pemula' }); // the last choice on the home screen or as a host
 const me = () => room?.players[room.you], playing = () => room?.status === 'playing';
 const left = () => (room?.ends ? room.ends - (Date.now() + offset) : 0);
@@ -86,9 +88,9 @@ function onEvent(m) {
 function apply(r) {
   const old = room; room = r;
   if (!solo) tab.set(r.code);
-  show('home', false); show('reactBtn', r.you >= 0 && r.status !== 'lobby');
+  show('home', false); show('reactBtn', r.you >= 0 && r.status !== 'lobby' && allowed('react'));
   if (old?.step !== r.step) { choice = ''; if (old?.phase === 'result') closeResult(); }
-  view.sync(r);
+  view.sync(r); if (r.status === 'playing' && $('rules').open) $('rules').close();
   if (r.status === 'lobby') {
     tray(false); hush();
     if (!solo) return lobby();
@@ -314,12 +316,12 @@ function help() {
     const full = hand.length % 3 === 2, held = view.picked && full ? view.picked.face : null, { win, low } = r.me.can || {};
     const key = `${r.match} ${r.round} ${hand} ${r.wall.n} ${r.players.map((p) => p.discards.length + p.melds.length * 50)}`;
     if (key !== tipKey) { tipKey = key; tipped = null; }
-    const ready = on('wait') && (full ? held !== null && !isJoker(held) : true) ? missing(r, held) : [];
+    const ready = on('wait') && allowed('wait') && (full ? held !== null && !isJoker(held) : true) ? missing(r, held) : [];
     if (ready.length) { html = readyHint(r, ready); cls = 'ready';
     } else if (myTurn() && full && !view.queue.length) {
       if (win) html = '<b class="one">🎉 Ubinmu lengkap!</b>';
       else if (low !== undefined) { html = `<span><b class="one">Lengkap, baru ${low} poin</b><br>Minimal ${MIN[r.level]} buat menang</span>`; cls = 'low'; }
-      else if (on('tip')) {
+      else if (on('tip') && allowed('tip')) {
         tipped ||= advise(r); view.tip = view.M.hands[0].findLast((s) => s.face === tipped.tile) || null;
         html = `${tile(tipped.tile)}<span><b>Buang ${nameOf(tipped.tile)}</b><br>${store.get('threw') === '1' ? tipped.why : 'Ketuk 2 kali, atau geser ke atas'}</span>`;
       } else if (store.get('threw') !== '1') html = '<span>Ketuk ubin 2 kali, atau geser<br>ke atas, untuk membuang</span>';
@@ -478,12 +480,32 @@ function lobby() {
   const r = room, host = r.host === r.you; busy(false); view.go('home');
   for (const id of ['hud', 'over', 'result']) show(id, false); show('lobby');
   if (created && host) { created = false; const w = wish(); if (w.mode !== r.mode || w.level !== r.level) client.send('set_mode', w); } // a new room gets the choice from the home screen
-  modes($('lobbyMode'), r, host); if (r.mode === 'orama' && r.you >= 0 && on('joker') && !lesson) learn({ orama: true });
+  modes($('lobbyMode'), r, host); rules(); if (r.mode === 'orama' && r.you >= 0 && on('joker') && !lesson) learn({ orama: true });
   $('shareBtn').innerHTML = `${esc(r.code)}<small>Ketuk untuk bagikan</small>`;
   $('seats').innerHTML = [0, 1, 2, 3].map((i) => { const p = r.players[i]; return p ? `<div class="seat${i === r.you ? ' me' : ''}"><i>${i === r.host ? '♛' : '🙂'}</i>${name(p.name)}<small>${i === r.host ? 'Host' : 'Siap'}</small></div>` : '<div class="seat empty"><i>🤖</i><b>Bot</b><small>Kursi kosong</small></div>'; }).join('');
   $('lobbyNote').textContent = !host ? 'Host yang pilih mode dan mulai.' : r.players.length < 4 ? 'Kursi kosong diisi bot. Teman bisa menyusul di ronde berikutnya.' : 'Meja penuh. Gas!';
   $('startBtn').disabled = !host; $('startBtn').textContent = host ? 'Mulai' : 'Menunggu host…';
 }
+
+// The table rules: the host sets them, all others can read them.
+const seconds = (v) => (v ? `${v} detik` : 'Tanpa batas');
+const RULE_TEXT = { turn: seconds, claim: seconds, rounds: (v) => (v ? `${v} ronde` : 'Sampai host akhiri') };
+function rules() {
+  const r = room, v = r.rules; show('rulesBtn', !!v); if (!v) return; // an old server has no table rules
+  const host = r.host === r.you, standard = LIMITS[r.mode === 'orama' ? r.level : 'santai'];
+  for (const e of document.querySelectorAll('#rules select')) {
+    const k = e.dataset.rule; e.innerHTML = RULES[k].map((o) => `<option value="${o}">${o === null ? `Standar (${seconds(standard[k === 'turn' ? 0 : 1] / 1000)})` : RULE_TEXT[k](o)}</option>`).join('');
+    e.value = String(v[k]); e.disabled = !host;
+  }
+  for (const b of document.querySelectorAll('#rules button[data-rule]')) { const yes = v[b.dataset.rule]; b.setAttribute('aria-checked', yes); b.querySelector('b').textContent = yes ? 'Boleh' : 'Nggak'; b.disabled = !host; }
+  show('ruleRounds', r.mode !== 'orama'); show('rulesNote', !host);
+  const off = [['tip', 'saran'], ['wait', 'kabar 1 ubin'], ['react', 'reaksi']].filter(([k]) => !v[k]).map(([, t]) => t);
+  $('rulesSum').textContent = `${r.limit[0] ? `Giliran ${seconds(r.limit[0] / 1000)}` : 'Giliran tanpa batas'}${r.games ? ` · ${r.games} ronde` : ''}${off.length ? ` · tanpa ${off.join(', ')}` : ''}`;
+}
+const setRule = (key, value) => { sound.sfx('tap'); client.send('set_rule', { key, value }); };
+for (const e of document.querySelectorAll('#rules select')) e.onchange = () => setRule(e.dataset.rule, JSON.parse(e.value));
+for (const b of document.querySelectorAll('#rules button[data-rule]')) b.onclick = () => setRule(b.dataset.rule, !room.rules[b.dataset.rule]);
+$('rulesBtn').onclick = () => { sound.sfx('tap'); $('rules').showModal(); }; $('closeRules').onclick = () => $('rules').close();
 $('startBtn').onclick = () => { sound.sfx('tap'); client.send('start_game'); };
 $('shareBtn').onclick = async () => {
   const url = `${location.origin}/games/mahjong/?room=${room.code}`;
@@ -521,7 +543,7 @@ function leave() {
   client?.close(); client = null; room = null; sent = 0; drag = null; tab.set('');
   closeResult(); view.clear(); view.go('home');
   for (const id of ['lobby', 'hud', 'over']) show(id, false);
-  hush(); show('reactBtn', false); tray(false); $('settings').close(); lesson?.(); document.body.classList.remove('more'); modes($('homeMode'), wish()); show('home'); busy(false); history.replaceState(null, '', location.pathname);
+  hush(); show('reactBtn', false); tray(false); $('settings').close(); $('rules').close(); lesson?.(); document.body.classList.remove('more'); modes($('homeMode'), wish()); show('home'); busy(false); history.replaceState(null, '', location.pathname);
 }
 for (const id of ['lobbyBack', 'overLeave', 'leaveBtn']) $(id).onclick = leave;
 
@@ -532,7 +554,7 @@ const EFFECT = {
   corner: () => view.corner(on('corner')).catch(() => toast('Gambar ubin gagal dimuat.')), sort: () => { view.sort = on('sort'); view.arrange(); view.placeHand(0.2); }, tip: draw, wait: draw, react: () => { if (!on('react')) hush(); }, tutorial: () => store.set('joker', on('tutorial') ? '1' : '0')
 };
 const value = (k) => (k === 'sound' ? !sound.muted() : on(k));
-const labels = () => { for (const b of document.querySelectorAll('[data-set]')) { const v = value(b.dataset.set); b.setAttribute('aria-checked', v); b.querySelector('b').textContent = v ? 'Nyala' : 'Mati'; } };
+const labels = () => { for (const b of document.querySelectorAll('[data-set]')) { const k = b.dataset.set, no = ['tip', 'wait', 'react'].includes(k) && !allowed(k), v = !no && value(k); b.disabled = no; b.setAttribute('aria-checked', v); b.querySelector('b').textContent = no ? 'Dilarang host' : v ? 'Nyala' : 'Mati'; } };
 for (const b of document.querySelectorAll('[data-set]')) b.onclick = () => { const k = b.dataset.set; sound.unlock(); if (k !== 'sound') store.set(k, on(k) ? '0' : '1'); EFFECT[k](); labels(); sound.sfx('tap'); };
 const openSettings = () => { labels(); $('quality').value = store.get('quality') || 'auto'; show('leaveBtn', !!client); show('endBtn2', playing() && room.host === room.you); $('settings').showModal(); };
 $('menuBtn').onclick = $('homeSettings').onclick = openSettings; $('closeSettings').onclick = () => $('settings').close();

@@ -216,6 +216,29 @@ test('time: every discard waits 0.9 s, and an answer is secret', () => {
   z.next(); assert.equal(z.see('a').players[1].auto, true);
 });
 
+test('table rules: only the host sets them, never during a match, and bad data changes nothing', () => {
+  const x = setup(['a', 'b']), before = x.see('b').rules; assert.deepEqual(before, { turn: null, claim: null, rounds: 0, tip: true, wait: true, react: true });
+  const set = (key, value, id = 'a') => x.act(id, 'set_rule', { key, value }).ok;
+  assert.equal(set('turn', 20, 'b'), false);
+  for (const [k, v] of [['turn', 7], ['turn', '20'], ['turn', -1], ['turn', undefined], [['turn'], 20], ['tip', 0], ['constructor', true], ['__proto__', null], [undefined, 5]]) assert.equal(set(k, v), false, String(k));
+  assert.deepEqual(x.see('b').rules, before);
+  for (const [k, v] of [['turn', 20], ['claim', 8], ['rounds', 4], ['tip', false], ['react', false]]) assert.equal(set(k, v), true);
+  assert.deepEqual(x.see('b').limit, [20000, 8000]); assert.equal(x.see('b').games, 4); assert.equal(x.see('b').rules.tip, false);
+  x.act('a', 'set_mode', { mode: 'orama' }); assert.deepEqual([x.see('b').games, ...x.see('b').limit], [8, 20000, 8000], 'always 8 games in the competitive mode'); x.act('a', 'set_mode', { mode: 'santai' });
+  x.act('a', 'start_game'); assert.equal(set('turn', 5), false); assert.equal(reactMahjong(x.room, 'a', { id: 'e0' }, x.now), null, 'no reactions');
+  x.until('turn'); x.act('a', 'end_match'); x.act('a', 'back_to_lobby'); assert.equal(x.see('a').rules.turn, 20, 'the same rules for the next match');
+  delete x.room.rules; assert.deepEqual(x.see('a').rules, before, 'a room from before this feature');
+});
+
+test('table rules: no time limit, also after a reload, and a relaxed match with a fixed length', () => {
+  const free = (hands) => { const x = table(hands); x.room.rules = { turn: 0, claim: 0 }; x.room.ends = 0; return x; }, hand = '19p 19s 1234567z 159m';
+  const x = free([hand, '46m 2p 258s 1112223z']); x.now += 9e6; assert.equal(tick(x.room, x.now), false); assert.equal(nextDeadline(x.room), 0);
+  for (let i = 0; i < 2; i++) { leaveMahjong(x.room, 'a', x.now); assert.ok(nextDeadline(x.room) > 0, 'a bot plays for a person who is away'); x.join('a'); assert.equal(nextDeadline(x.room), 0, 'no limit again'); }
+  x.act('a', 'discard', { tile: 4 }); x.now += 9e6; assert.equal(tick(x.room, x.now), false, 'b can think as long as needed'); assert.ok(x.act('b', 'pass').ok); assert.equal(x.room.turn, 1); assert.equal(nextDeadline(x.room), 0);
+  const y = setup(['a']); y.act('a', 'set_rule', { key: 'rounds', value: 4 }); y.act('a', 'start_game'); y.p(0).auto = true;
+  for (let i = 0; i < 4000 && y.room.status === 'playing'; i++) y.next(); assert.deepEqual([y.room.status, y.room.round], ['over', 4]);
+});
+
 test('solo: no time limit for the person', () => {
   const x = started(['a']); x.room.solo = true; x.until('turn');
   for (let i = 0; i < 50 && !(x.room.phase === 'turn' && x.room.turn === 0); i++) { if (nextDeadline(x.room)) x.next(); else x.act('a', 'pass'); }
