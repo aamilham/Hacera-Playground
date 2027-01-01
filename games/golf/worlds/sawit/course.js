@@ -35,7 +35,7 @@ const kebun = {
   movers: [0, 1, 2].map((i) => truk({ x: 0, z: 0, cat: i, motion: { type: 'path', pts: LOOP, period: PERIOD, phase: i / 3, face: true } })),
   posts: [post(-4.75, 10.5, 0.38, { kind: 'drum' }), post(-0.85, 17.6, 0.38, { kind: 'drum' }), post(4.4, 22, 0.4, { kind: 'drum' })],
   bumps: [{ x: 7, z: 19.9, r: 2.1, h: -0.16 }],
-  coins: [[2.4, 7], [3.65, 10.5], [4.95, 14.1], [-0.9, 10.5], [9.5, 22]]
+  coins: [[2.4, 7], [3.65, 10.5], [4.95, 14.1], [-0.9, 10.5], [9.5, 22], [5, 12.5, null, 3], [-1, 3.5], [-1, 6.5], [-1, 12], [-1, 15], [0.5, 18.5], [3.5, 19.5], [-5, 6.5], [-5, 7.5], [-4, 6]]
 };
 
 // Hill: 6 rows of palms. The rows are staggered, so a ball changes its lane at each row.
@@ -71,7 +71,7 @@ const plinko = {
   bumps: [{ x: 0, z: 28.6, r: 2.1, h: -0.16 }],
   // A waiting truck takes the ball, brakes hard, and throws the ball over its cab.
   carries: [{ kind: 'jemput', at: [-4.8, 21], r: 1.02, time: 1.9, linear: true, path: [[-4.8, 0.16, 21], [-4.8, 1.5, 22.2], [-4.8, 1.0, 23.4], [-4.8, 1.0, 24.9]], out: [1.5, 5.4, 4.6] }],
-  coins: [[2.4, 20.6], [-2.4, 20.6], [5, 20.4], [9.8, 3.6], [12.4, 11.5]]
+  coins: [[2.4, 20.6], [-2.4, 20.6], [5, 20.4], [9.8, 3.6], [12.4, 11.5], [4.5, 21.5, null, 3], [-3, 3.5], [-3, 7], [-3, 11], [-4, 15], [-5, 18], [-2.5, 28.5], [-6, 28], [-6, 29], [-5, 28]]
 };
 
 const TZ = 12.6; // line on which the truck crosses the field
@@ -109,7 +109,7 @@ const rem = {
   ],
   bumps: [{ x: 0.4, z: 25, r: 2.2, h: -0.18 }],
   strikes: [{ t: 2.24, x: 6.1, z: TZ, r: 1.1, power: 5, rd: 0 }, { t: 2.68, x: 0.85, z: 13.5, r: 0.9, power: 5, rd: 0 }, { t: 2.84, x: -0.85, z: 13.5, r: 0.9, power: 5, rd: 0 }],
-  coins: [[4.75, 14.9], [4.45, 16.7], [4.15, 18.5], [-8.6, 18.6], [0.9, 17.2]],
+  coins: [[4.75, 14.9], [4.45, 16.7], [4.15, 18.5], [-8.6, 18.6], [0.9, 17.2], [5, 12, null, 3], [-1.5, 3.5], [-3.5, 7], [-6, 10.5], [-7, 16], [-7, 19.5], [-4.5, 24.5], [3.5, 20], [2, 20], [2.5, 21]],
   event: { round: 3, flag: F, dur: 4, name: 'Truk Rem Blong!', warn: 'Truk di atas bukit mulai mundur maju. Ronde depan remnya blong.', text: 'Truk menabrak pohon! Jalan tengah terbuka, jalan lama tertutup muatan.' }
 };
 

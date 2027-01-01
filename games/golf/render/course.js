@@ -79,6 +79,7 @@ export function floorMat(ctx, o = {}) {
   });
 }
 
+const SPIN = new THREE.Object3D();
 const COIN = (() => { let g; return () => (g ||= geo.lathe([[0, -0.045], [0.2, -0.045], [0.2, -0.06], [0.27, -0.06], [0.29, -0.03], [0.29, 0.03], [0.27, 0.06], [0.2, 0.06], [0.2, 0.045], [0, 0.045]], 22)); })();
 
 // Red and white stripes on the floor mean the same in every world: there is no wall here, and a ball can fall.
@@ -238,12 +239,9 @@ export class CourseView {
 
     // Coins
     const gold = mat({ color: c.coin || '#ffc93c', metalness: 0.95, roughness: 0.22, emissive: c.coin || '#ffb020', emissiveIntensity: 0.55, rim: ['#fff2c0', 0.8, 2] });
-    this.coins = C.coins.map((p) => {
-      const n = new THREE.Group(), m = new THREE.Mesh(COIN(), gold), g = fx.glow(c.coin || '#ffc93c', 1.5, 0.35);
-      m.rotation.x = Math.PI / 2; m.castShadow = true;
-      const spin = new THREE.Group(); spin.add(m); n.add(spin, g); n.position.set(p.x, p.y + 0.42, p.z); this.root.add(n);
-      return { n, spin, k: 1 };
-    });
+    // All coins are one draw call. A big coin has a glow.
+    this.gold = new THREE.InstancedMesh(COIN(), gold, Math.max(1, C.coins.length)); this.gold.castShadow = true; this.gold.frustumCulled = false; this.gold.count = C.coins.length; this.root.add(this.gold);
+    this.coins = C.coins.map((p) => { const glow = p.v > 1 && fx.glow(c.coin || '#ffc93c', 2.4, 0.5); if (glow) this.root.add(glow); return { k: 1, glow }; });
 
     const put = (fn, list, place) => list.map((el, i) => { const o = fn?.(el, i); if (!o) return null; place?.(o, el); this.root.add(o); if (el.when) this.parts.push({ when: el.when, id: '', node: o, k: 1, el }); return o; });
     const pc = c.portal || ['#7ff6ff', '#8a5cff'];
@@ -322,11 +320,13 @@ export class CourseView {
       ghost.g.position.set(o.x, o.y, o.z); ghost.g.rotation.y = -o.a;
     }
     this.coins.forEach((c, i) => {
-      const on = !st.taken.includes(i);
+      const on = !st.taken.includes(i), p = C.coins[i], big = p.v > 1;
       c.k += ((on ? 1 : 0) - c.k) * Math.min(1, dt * 9);
-      c.n.visible = c.k > 0.03; c.n.scale.setScalar(on ? c.k : 1 + (1 - c.k) * 0.6);
-      c.spin.rotation.y = this.time * 2.4 + i; c.n.position.y = C.coins[i].y + 0.42 + Math.sin(this.time * 2 + i) * 0.06 + (on ? 0 : (1 - c.k) * 1.2);
+      const k = (c.k > 0.03 ? (on ? c.k : 1 + (1 - c.k) * 0.6) : 0) * (big ? 1.75 : 1);
+      SPIN.position.set(p.x, p.y + (big ? 0.62 : 0.42) + Math.sin(this.time * 2 + i) * 0.06 + (on ? 0 : (1 - c.k) * 1.2), p.z); SPIN.rotation.set(Math.PI / 2, 0, this.time * (big ? -1.6 : -2.4) - i); SPIN.scale.setScalar(k); SPIN.updateMatrix(); this.gold.setMatrixAt(i, SPIN.matrix);
+      if (c.glow) { c.glow.position.copy(SPIN.position); c.glow.visible = on; }
     });
+    this.gold.instanceMatrix.needsUpdate = true;
     for (const { s, m, fall, y } of this.targets) {
       const left = s.t - (clock - st.t), on = strikeOn(C.hole, s, st);
       m.visible = on && left > 0;

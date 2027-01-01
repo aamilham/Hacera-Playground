@@ -19,6 +19,7 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
 
 - **Golf Rusuh** (`games/golf/`) — dibuat oleh ipan
   - Golf mini 3D untuk **2–6 pemain**: semua orang membidik diam-diam selama 20 detik. Setelah semua terkunci, kartu dan arah bidikan dibuka satu per satu, hitung mundur 3 detik, lalu semua bola meluncur dan bertabrakan bersamaan.
+  - Sebelum pukulan pertama di tiap lubang, semua pemain diam-diam memilih tempat bola di area mulai. Tempatnya baru terlihat saat semua pilihan dibuka. Toko kartu bisa diisi ulang dengan koin (1, lalu 2, lalu 3 koin).
   - 11 dunia dengan 3 lubang, mekanik, musik, dan kejadian besar masing-masing. Satu permainan memakai 2 dunia (6 lubang), atau 1 dunia untuk main cepat.
   - 13 kartu untuk mengacaukan ronde, misalnya Tukar, Bom, Rantai, dan Kentut. Kartu dibeli di toko dengan koin.
   - Reaksi cepat tanpa mengetik: emoji, kalimat pendek, dan lempar sandal ke bola lawan. Bot juga ikut bereaksi. Daftarnya ada di `emotes.js`.

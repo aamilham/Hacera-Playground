@@ -37,7 +37,7 @@ const gang = {
   movers: [gerobak(-2.3, 8.6, 'sate', { type: 'slide', to: [4.6, 0, 0], period: 6, hold: 0.3 })],
   posts: [post(-2.9, 10.8, 0.4, { kind: 'drum' }), post(-8.2, 19.4, 0.42, { kind: 'bakul' }), post(-12.6, 13, 0.4, { kind: 'drum' })],
   bumps: [{ x: -11, z: 18, r: 2.1, h: -0.16 }],
-  coins: [[-3.75, 6.1], [-5.15, 8.4], [-6.6, 10.75], [2.9, 10.9]]
+  coins: [[-3.75, 6.1], [-5.15, 8.4], [-6.6, 10.75], [2.9, 10.9], [-6.5, 9.5, null, 3], [0, 3.5], [0, 6], [0, 8.5], [0, 11], [-1.5, 14], [-7, 16.5], [-8, 12.5], [-9.5, 12.5], [-9, 13.5]]
 };
 
 const putar = {
@@ -62,7 +62,7 @@ const putar = {
   posts: [...kaki(0, 8.4, UP), post(2.6, 17, 0.42, { kind: 'bakul' }), post(-3.7, 17.4, 0.4, { kind: 'drum' })],
   bumps: [{ x: -1, z: 20.4, r: 2.1, h: -0.16 }],
   carries: [bianglala(0, 8.4, UP, 1, UP)],
-  coins: [[0, 6.6], [0, 9.8], [-3.6, 11.8], [2.4, 13.6], [9.7, 12.3]]
+  coins: [[0, 6.6], [0, 9.8], [-3.6, 11.8], [2.4, 13.6], [9.7, 12.3], [6, 3, null, 3], [0, 3], [0, 4.5], [2, 11.5], [0.5, 13], [-1, 14.5], [-1, 16], [-4, 13], [-4, 14], [-3, 13]]
 };
 
 const IN = Math.atan2(3.2, -6.5); // direction of the plank to the wheel
@@ -97,7 +97,7 @@ const gelap = {
   posts: [...kaki(-9.4, 4.4, IN), post(-4.8, 25.8, 0.4, { kind: 'drum' }), post(4.8, 25.8, 0.4, { kind: 'bakul' }), post(0, 20.6, 0.4, { kind: 'bakul' })],
   bumps: [{ x: 0, z: 24.2, r: 2.6, h: -0.22 }],
   carries: [bianglala(-9.4, 4.4, IN, 1, UP, { when: OFF })],
-  coins: [[-5.1, 2.35], [-8.3, 10.4], [-8.3, 13], [5, 12], [-3.7, 16.6]],
+  coins: [[-5.1, 2.35], [-8.3, 10.4], [-8.3, 13], [5, 12], [-3.7, 16.6], [-8, 3, null, 3], [2.5, 2.5], [3, 5.5], [3, 8.5], [3, 15], [3, 18], [0, 21.5], [-10.5, 4], [-10.5, 5], [-10, 3]],
   event: { round: 3, flag: F, dur: 3.8, name: 'Mati Lampu!', warn: 'Lampu mulai berkedip. Ronde depan listrik padam.', text: 'Gerobak berhenti dan gerbang kanan terbuka. Ikuti cahaya lampion.' }
 };
 

@@ -43,7 +43,7 @@ const jalur = {
   posts: [post(1.6, 14, 0.42, { kind: 'silinder', h: 1.1 }), post(-11.9, 10.8, 0.4, { kind: 'lampu' }), post(-8.4, 18, 0.4, { kind: 'silinder', h: 1.1 })],
   bumps: [{ x: -9.9, z: 16.2, r: 2.1, h: -0.16 }],
   fields: [arusA, arusB, arusC],
-  coins: [[-4.1, 4.55], [-5.55, 6.2], [-7.4, 8.25], [3.2, 15.8]]
+  coins: [[-4.1, 4.55], [-5.55, 6.2], [-7.4, 8.25], [3.2, 15.8], [-9, 9, null, 3], [-1, 3], [-1, 6], [-1, 8.5], [-1, 11], [-4, 14.5], [-6.5, 15], [-9.5, 10], [-11, 10], [-10.5, 11]]
 };
 
 const mesinTekan = {
@@ -66,7 +66,7 @@ const mesinTekan = {
   bumps: [{ x: -1, z: 24.8, r: 2.6, h: -0.2 }],
   fields: [ban([2.8, 17.4, 0], [2.8, 21, 0.8], 2.6, 3.2)[1]],
   carries: [derek([-5.6, 7.4, 0], [-2.2, 22.6, 0.8], 3.6, { v: 2 })],
-  coins: [[-3.6, 5.3], [-4.4, 6.2], [-6.4, 8], [-2.2, 12.8], [4, 14.7]]
+  coins: [[-3.6, 5.3], [-4.4, 6.2], [-6.4, 8], [-2.2, 12.8], [4, 14.7], [-2, 14, null, 3], [-1.5, 2], [-2.5, 3], [-7, 7], [-6, 6], [-6, 7]]
 };
 
 const [kiri1, aKiri1] = ban([3.05, 3.6, 0], [3.05, 11.4, 0], 2.6, 5.1, { rev: F }), [kanan1, aKanan1] = ban([-3.05, 11.4, 0], [-3.05, 3.6, 0], 2.6, 5.1, { rev: F });
@@ -95,7 +95,7 @@ const terbalik = {
     { t: 1.5, x: 4, z: 13.2, r: 2, power: 5, rd: 0 }, { t: 2.3, x: -4, z: 13.6, r: 2, power: 5, rd: 0 },
     { t: 1.6, x: 0, z: 13.2, r: 2, power: 5, rd: 1 }
   ],
-  coins: [[0, 4.7], [0, 6], [0, 8.7], [4.5, 12.2], [-4.5, 14.5]],
+  coins: [[0, 4.7], [0, 6], [0, 8.7], [4.5, 12.2], [-4.5, 14.5], [-4.5, 12, null, 3], [0, 2.5], [0, 7.5], [3, 23], [1.5, 23.5], [-1, 8.5], [-2.5, 8], [-2.5, 9]],
   event: { round: 3, flag: F, dur: 3.6, name: 'Mesin Kelebihan Beban!', warn: 'Jarum tekanan masuk ke merah. Ronde depan semua mesin berputar terbalik.', text: 'Semua ban berbalik arah! Sekarang jalur kanan menuju lubang.' }
 };
 
