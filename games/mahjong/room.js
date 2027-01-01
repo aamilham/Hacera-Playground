@@ -6,9 +6,9 @@ import { reactText } from './emotes.js';
 import { GAMES, MIN, TIMES, jokersOf, oramaScore } from './orama.js';
 
 export const SEATS = 4;
-// deal: shuffle, wall, and deal. flower: one replaced flower. hold: every discard waits this long. show: the win show. next: after it.
+// deal: shuffle, wall, and deal. flower: one replaced flower. hold: every discard waits this long, so everybody can read it. take: time to see who took a tile. show: the win show. next: after it.
 // joker: open the marker tile. more: extra time that a player can take 2 times in a game (competitive mode).
-export const TIME = { deal: 3000, joker: 1300, more: 15000, flower: 700, turn: 12000, claim: 5000, hold: 900, grace: 400, show: 6500, next: 15000, over: 25000, away: 600000 };
+export const TIME = { deal: 3000, joker: 1300, more: 15000, flower: 700, take: 700, turn: 12000, claim: 5000, hold: 1300, grace: 400, show: 6500, next: 15000, over: 25000, away: 600000 };
 // Seconds for a turn and for an answer. The competitive times are from the rules, only the answer of beginners is longer (3 s in the rules).
 export const LIMITS = { santai: [TIME.turn, TIME.claim], pemula: [8000, 5000], lanjutan: [5000, 3000] };
 // What the host can set in the lobby, and the possible values. The first one is the standard.
@@ -424,7 +424,7 @@ function resolve(room, now) {
   take(p.hand, ...own);
   p.melds.push({ k, t: [...own, t].sort((a, b) => a - b), from, got: t });
   log(room, k, s, { t, from, tiles: [...own, t].sort((a, b) => a - b) });
-  if (k === 'kong') drawTurn(room, s, now, true); else { room.drawn = null; turn(room, s, now); }
+  if (k === 'kong') drawTurn(room, s, now, true); else { room.drawn = null; turn(room, s, now, TIME.take); }
 }
 
 // ---------- End of a round ----------

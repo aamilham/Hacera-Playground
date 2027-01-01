@@ -207,7 +207,7 @@ export class View {
   blank() { this.M = { wall: [], hands: [[], [], [], []], melds: [[], [], [], []], flowers: [[], [], [], []], discards: [[], [], [], []], mark: null, jokers: [], drawn: null, open: false, turn: -1, show: null }; this.all = []; this.later = []; }
 
   /** Take all tiles from the table: the match is over. */
-  clear() { this.v = null; this.key = ''; this.queue = []; this.dealing = this.settle = 0; this.expected = this.pay = null; this.picked = this.hold = this.tip = null; this.blank(); this.fx.clear(); this.near.clear(); this.endShow(); }
+  clear() { this.v = this.focus = null; this.key = ''; this.queue = []; this.dealing = this.settle = 0; this.expected = this.pay = null; this.picked = this.hold = this.tip = null; this.blank(); this.fx.clear(); this.near.clear(); this.endShow(); }
 
   /** Load the pictures of the tiles, with or without the small number in the corner. */
   async corner(on) {
@@ -339,7 +339,7 @@ export class View {
   /** Give every tile its place. skip: tiles that already move in a special way. */
   place(sec = 0.28, skip = NONE) {
     const { M, L } = this; if (!L || !this.all.length) return;
-    const go = (s, pose, o) => { if (s && pose && !skip.has(s)) this.move(s, pose, sec, o); }, open = M.open && !(M.show && !M.show.all);
+    const go = (s, pose, o) => { if (s && pose && !skip.has(s) && s !== this.focus?.s) this.move(s, pose, sec, o); }, open = M.open && !(M.show && !M.show.all);
     M.wall.forEach((s) => go(s, L.wall(s.at))); if (M.mark) go(M.mark, L.mark());
     for (let r = 0; r < 4; r++) {
       const n = M.discards[r].length, shown = M.show?.rel === r; M.discards[r].forEach((s, i) => go(s, L.discard(r, i, n)));
@@ -405,7 +405,7 @@ export class View {
 
   /** Show the state of the room without an animation. */
   rebuild(v = this.v) {
-    this.queue = []; this.free = 0; this.expected = null; this.picked = this.hold = null; this.blank();
+    if (this.focus) { this.focus = null; this.onEvent('landed'); } this.queue = []; this.free = 0; this.expected = null; this.picked = this.hold = null; this.blank();
     const M = this.M, list = (tiles) => tiles.map((t) => this.sprite(t ?? -1)); M.jokers = v.joker?.tiles || [];
     if (!v.result) {
       const wall = [...Array(144).keys()].filter((at) => !v.joker || at !== MARK).map((at) => ({ at })); wall.splice(0, wall.length - v.wall.n - v.wall.back); for (let i = 0; i < v.wall.back; i++) this.pullWall(wall, true);
@@ -480,6 +480,7 @@ export class View {
 
   // Each event changes the model and starts its animation. Returns its length in seconds.
   play_(e) {
+    if (this.focus && e.k !== 'flower') this.land(SETS[e.k] || e.k === 'end');
     const { M } = this, r = this.rel(e.s ?? 0), hand = M.hands[r], mine = r === 0 && this.v.you >= 0;
     const find = (t) => { const i = mine || M.open ? hand.findLastIndex((s) => s.face === t) : Math.floor(Math.random() * hand.length); const s = hand.splice(i < 0 ? hand.length - 1 : i, 1)[0] || this.sprite(); s.face = t ?? -1; return s; };
     if (e.k === 'draw') {
@@ -514,11 +515,12 @@ export class View {
         list = [got, ...need.map(find)].sort((a, b) => a.face - b.face); M.melds[r].push({ k: e.k, t: list });
       }
       M.drawn = null; M.last = null; M.turn = r; if (mine) this.arrange();
-      this.place(0.36); for (const s of list) if (s.to) { s.to.arc = 3; s.to.ease = slam; }
+      const slow = e.from === undefined ? 0.36 : 0.62; // a tile from another player flies slower, so everybody sees where it goes
+      this.place(slow); for (const s of list) if (s.to) { s.to.arc = 3; s.to.ease = e.from === undefined ? slam : smooth; }
       // All tiles of the set hit the table at the same moment.
       const [k, colors] = SETS[e.k], mid = (list[1].to || list[1]).p.clone().setY(0.06);
-      this.after(this.still ? 0.1 : 0.34, () => { for (const s of list) s.hot = this.clock + 0.5 + k * 0.5; this.hit(mid, k, colors); if (e.k === 'kong') { this.hut.chicken.wake(1.8); if (!this.still) this.fx.add(mid, RAYS, ['#ffb52e'], { size: 6.5, life: 1, bright: 0.9, turn: 0.5 }); } });
-      this.onEvent(e.k, { ...e, rel: r }); return e.k === 'kong' ? 0.55 : 0.45;
+      this.after(this.still ? 0.1 : slow - 0.02, () => { for (const s of list) s.hot = this.clock + 0.5 + k * 0.5; this.hit(mid, k, colors); if (e.k === 'kong') { this.hut.chicken.wake(1.8); if (!this.still) this.fx.add(mid, RAYS, ['#ffb52e'], { size: 6.5, life: 1, bright: 0.9, turn: 0.5 }); } });
+      this.onEvent(e.k, { ...e, rel: r }); return slow + 0.2;
     }
     if (e.k === 'end') {
       const { result } = e.v, drawn = M.drawn; M.last = null; M.drawn = null; M.turn = -1; M.open = Boolean(result?.hands); this.picked = this.hold = null; this.clearWall(); this.reveal(e.v);
@@ -541,10 +543,18 @@ export class View {
 
   throwTile(r, s, e) {
     const { M } = this; M.discards[r].push(s); M.last = s; if (r === 0) { M.drawn = null; this.picked = null; this.arrange(); }
-    const n = M.discards[r].length, to = this.L.discard(r, n - 1, n); this.move(s, to, 0.24, { arc: r ? 4 : 1.2, ease: slam }); this.place(0.24, new Set([s]));
-    s.hot = 0; this.after(0.23, () => this.hit(to.p.setY(0.05), 0, ['#ffe2b0']));
+    const n = M.discards[r].length, to = this.L.discard(r, n - 1, n); s.hot = 0;
+    if (r) { // the tile of another player first stops in the center, so there is one place to look at
+      const c = this.stagePlace(); this.focus = { s, t: this.clock + 1.2 }; this.move(s, this.held(c.x, c.y, c.w, HELD, 11), 0.28, { ease: out }); this.place(0.24);
+    } else { this.move(s, to, 0.24, { arc: 1.2, ease: slam }); this.place(0.24, new Set([s])); this.after(0.23, () => this.hit(to.p.setY(0.05), 0, ['#ffe2b0'])); }
     this.onEvent('discard', { ...e, rel: r });
   }
+  /** The place in the center where the tile of another player stops, in CSS pixels */
+  stagePlace() { const { tw, sky, bottom, wide } = this.rows, w = tw * (wide ? 1.15 : 1.4); return { x: this.w / 2, y: sky + (bottom - sky) * (wide ? 0.42 : 0.4), w, h: w * TH }; }
+  /** Can this person take the tile in the center? Then it stays there until the answer. */
+  asked() { const { v, focus } = this; return Boolean(focus && v?.phase === 'claim' && v.me?.can && v.me.can.t === focus.s.face); }
+  // The tile in the center goes to its place. taken: another event moves it.
+  land(taken) { const { s } = this.focus; this.focus = null; this.onEvent('landed'); if (!taken) { this.place(0.34); if (s.to) s.to.arc = 0.8; } }
   /** The person discards: show it at once. The event of the room comes later. */
   discardNow(s) { this.expected = { t: s.face }; const h = this.M.hands[0]; h.splice(h.indexOf(s), 1); this.throwTile(0, s, { k: 'discard', s: this.v.you, t: s.face, now: true }); }
 
@@ -668,10 +678,12 @@ export class View {
     } else if (this.settle && this.clock >= this.settle && !this.queue.length) { this.settle = 0; this.check(); this.onEvent('shown', { v: this.v }); }
     if (this.pay && this.clock >= this.pay.t) { const s = this.M.show?.star, at = this.pay.at || (s ? s.p.clone().applyMatrix4(this.camera.matrixWorld) : V(0, 0, 0)); this.pay = null; this.onEvent('points', { at }); }
 
+    if (this.focus && this.clock >= this.focus.t && !this.asked()) this.land();
+    if (this.mode === 'play' && !this.M.show) { const { v } = this; this.dimTo = this.M.turn === 0 && v?.phase === 'turn' && v.turn === v.you && !this.expected && !this.queue.length ? 0.32 : 0; } // the own turn: the table gets calm, and the own tiles stand out
     this.film(dt); this.draw(dt);
     const L = this.L, on = this.M.turn >= 0 && this.mode === 'play' && !(this.dealing > this.clock);
     this.hut.update(dt, this.still, this.camera.position); this.fx.update(dt); this.near.update(dt);
-    const k = this.spot.material.uniforms.uK; k.value += ((on ? 0.8 + (this.still ? 0 : Math.sin(this.clock * 4) * 0.2) : 0) - k.value) * Math.min(1, dt * 9); this.spot.visible = k.value > 0.02;
+    const k = this.spot.material.uniforms.uK; k.value += ((on ? 0.8 + (this.still || this.M.turn ? 0 : Math.sin(this.clock * 4) * 0.2) : 0) - k.value) * Math.min(1, dt * 9); this.spot.visible = k.value > 0.02;
     if (on && (this.spot.rel !== this.M.turn || this.spot.shape !== L.shape)) { this.spot.rel = this.M.turn; this.spot.shape = L.shape; const [a, b] = L.area(this.M.turn); this.spot.position.copy(L.seat(this.M.turn)).setY(0.03); this.spot.scale.set(a, b, 1); }
     this.paint(dt); this.onFrame(this.clock); this.watch(ms);
   }
@@ -740,7 +752,7 @@ export class View {
         if (u >= 1) s.to = null;
       }
       if (waves && !s.cam) { const d = Math.hypot(s.p.x - wave.x, s.p.z - wave.z), t = (clock - wave.t - d / 26) / 0.2; if (t > 0 && t < 1 && d < wave.far) y += wave.a * Math.sin(t * PI) * (1 - d / wave.far); }
-      const hot = s === M.last || (s === star && s.up > 0), end = ends && (s === front || s === back), flare = s.hot > clock ? Math.min(1, (s.hot - clock) * 2) : 0;
+      const shown = s === this.focus?.s, hot = (shown ? this.asked() : s === M.last) || (s === star && s.up > 0), end = ends && (s === front || s === back), flare = s.hot > clock ? Math.min(1, (s.hot - clock) * 2) : 0;
       s.edge = Math.max(flare, hot ? pulse : end ? 0.85 : s === this.tip ? 0.9 : 0); s.hue = hot || flare || s === front ? 0 : s === back ? 1 : 2; s.light = (hot ? 0.16 * pulse : s === this.picked ? 0.06 : 0) + flare * 0.34; s.joker = s.face >= 0 && M.jokers.includes(s.face) && (s.cam ? 0.5 - s.q.x ** 2 - s.q.y ** 2 : s.q.y * s.q.z - s.q.w * s.q.x) > 0.05; // only while the face looks to the player or up: a hidden joker stays a secret
       V1.copy(s.p); V1.y += y; M1.compose(V1, s.q, S1.setScalar(s.s * size));
       (s.cam ? this.hand : this.table).put(M1, s);

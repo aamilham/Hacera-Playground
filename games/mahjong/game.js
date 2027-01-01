@@ -118,11 +118,12 @@ function onView(k, e = {}) {
   if (k === 'shown') return draw();
   if (['shuffle', 'build', 'deal'].includes(k)) return sound.sfx(k);
   if (k === 'flip') return sound.sfx('flip', e.i);
-  if (k === 'draw') return sound.sfx('draw', 0, PAN[e.rel]);
-  if (k === 'discard') { setTimeout(() => sound.sfx('discard', 0, PAN[e.rel]), 190); if (e.rel === 0) buzz(18); return; }
+  if (k === 'landed') return call('');
+  if (k === 'draw') { sound.sfx('draw', 0, PAN[e.rel]); if (e.rel === 0 && room.you >= 0 && !room.me.auto) { call('<b>Giliranmu!</b>', 'turn'); callTimer = setTimeout(() => call(''), 900); } return; }
+  if (k === 'discard') { if (e.rel) call(`${esc(who(s))} buang<b>${nameOf(e.t)}</b>`); else call(''); setTimeout(() => sound.sfx('discard', 0, PAN[e.rel]), 190); if (e.rel === 0) buzz(18); return; }
   if (k === 'flower') { sound.sfx('flower'); stick(s, nameOf(e.t), 'say pink', 1100); botSays(s, 'flower', undefined, e.n); return; }
   if (['chow', 'pong', 'kong'].includes(k)) {
-    sound.sfx(k, 0, PAN[e.rel]); if (k === 'kong') view.hut.chicken.wake(1.8); banner(`${word(k).toUpperCase()}!`, who(s), k, 950); buzz(30); botSays(s, 'take', undefined, e.n); if (e.from !== undefined) botSays(e.from, 'robbed', s, e.n);
+    call(''); sound.sfx(k, 0, PAN[e.rel]); if (k === 'kong') view.hut.chicken.wake(1.8); banner(`${word(k).toUpperCase()}!`, e.from === undefined ? who(s) : `${who(s)} ambil dari ${who(e.from).replace('Kamu', 'kamu')}`, k, 1300); buzz(30); botSays(s, 'take', undefined, e.n); if (e.from !== undefined) botSays(e.from, 'robbed', s, e.n);
     return;
   }
   if (k === 'joker') { sound.sfx('joker'); draw(); return banner('Joker!', e.tiles.length > 1 ? 'Semua bunga ini jadi joker' : `${nameOf(e.tiles[0])} jadi joker`, e.tiles.length > 1 ? 'joker many' : 'joker', 1050, e.tiles.map((t) => tile(t)).join('')); }
@@ -228,6 +229,12 @@ $('tray').onclick = (e) => {
 
 // ---------- Short texts ----------
 
+// The text below the tile in the center of the table
+let callTimer = 0;
+function call(html, cls = '') {
+  clearTimeout(callTimer); const el = $('call'); el.hidden = !html; if (!html) return;
+  const q = view.stagePlace(); el.className = cls; el.innerHTML = html; el.style.top = `${q.y + (cls ? 0 : q.h / 2 + 8)}px`;
+}
 let bannerTimer = 0, toastTimer = 0;
 function banner(title, text = '', cls = '', ms = 1500, tiles = '') {
   clearTimeout(bannerTimer); $('banner').innerHTML = `<div class="${cls}" style="--n:${title.length}"><b>${esc(title)}</b>${tiles && `<p>${tiles}</p>`}${text && `<span>${esc(text)}</span>`}</div>`;
@@ -245,11 +252,13 @@ const seat = (i) => (i - room.first + 4) % 4; // 0 east (the first player of the
 const wind = (i) => (orama() ? `<em class="wind${seat(i) ? '' : ' east'}" role="img" aria-label="Angin ${WIND[seat(i)]}">${WIND[seat(i)][0]}</em>` : '');
 const score = (i) => `<span class="pts">${wind(i)}<strong>${points(i)}</strong><u>poin</u>${state(room.players[i], i)}</span>`;
 
+// The latest tile that a player threw
+const latest = (i) => { const e = room.log.findLast((x) => x.k === 'discard' && x.s === i); return e ? `<span class="latest" role="img" aria-label="terakhir buang ${nameOf(e.t)}">${tile(e.t)}</span>` : ''; };
 function draw() {
   if (!playing()) return;
   const r = room, own = base(), low = innerWidth <= innerHeight;
   document.body.classList.toggle('watch', r.you < 0);
-  $('rivals').innerHTML = [3, 2, 1].map((d) => { const i = (own + d) % 4, p = r.players[i]; return `<li data-i="${i}" class="${active(i) ? 'on' : ''}${p.on && !p.auto ? '' : ' off'}">${name(p.name)}${score(i)}<i></i></li>`; }).join('');
+  $('rivals').innerHTML = [3, 2, 1].map((d) => { const i = (own + d) % 4, p = r.players[i]; return `<li data-i="${i}" class="${active(i) ? 'on' : ''}${p.on && !p.auto ? '' : ' off'}">${name(p.name)}${score(i)}${latest(i)}<i></i></li>`; }).join('');
   $('roundInfo').innerHTML = `<b>Ronde ${r.round}${r.games ? `/${r.games}` : ''}</b>${orama() ? `<span>Angin ${WIND[r.wind]}</span>` : ''}<span>Sisa ${r.wall.n}${orama() && low ? '' : ' ubin'}</span>`;
   $('meName').innerHTML = `${name(r.players[own].name)}${score(own)}`; $('mePlate').className = active(own) ? 'on' : '';
   const joker = r.joker && (r.phase !== 'deal' || view.M.mark) ? `<span>Joker</span>${r.joker.tiles.map((t) => tile(t)).join('')}` : ''; show('jokerBtn', Boolean(joker));
@@ -394,6 +403,7 @@ function frame() {
   const note = r.you < 0 || r.me.auto ? '' : myTurn() && canThrow() ? `Giliranmu${timed ? ` <b>${Math.min(bar, Math.max(0, sec))}</b>` : ''}` : r.phase === 'claim' && r.me.can && sent !== r.step ? `Ambil?${r.ends ? ` <b>${Math.min(bar, Math.max(0, sec))}</b>` : ''}` : '';
   if ($('turnNote').dataset.k !== note) { $('turnNote').innerHTML = note; $('turnNote').dataset.k = note; }
   if (sec !== lastTick) { if (timed && sec <= 4 && sec > 0) sound.sfx('tick'); if (person && sec === 4 && r.turn !== r.you) { const bots = r.players.map((_, i) => i).filter((i) => r.players[i].bot); if (bots.length) botSays(bots[r.step % bots.length], 'wait', undefined, r.step); } lastTick = sec; }
+  $('call').classList.toggle('take', view.asked());
   // The two ends of the wall
   const ends = r.phase !== 'result' && view.ends(); for (const [i, id] of ['endFront', 'endBack'].entries()) { const e = $(id), q = ends && ends[i], half = 28; e.style.opacity = q && !(cover.width && q.y > cover.y - 6 && q.x > cover.x - half && q.x < cover.right + half) ? 1 : 0; if (q) e.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, q.x)).toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -100%)`; }
   // The mark of the discard tip
