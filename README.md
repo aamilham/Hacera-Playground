@@ -19,6 +19,7 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
 
 - **Golf Rusuh** (`games/golf/`) — dibuat oleh ipan
   - Golf mini 3D untuk **2–6 pemain**: semua orang membidik diam-diam selama 20 detik. Setelah semua terkunci, kartu dan arah bidikan dibuka satu per satu, hitung mundur 3 detik, lalu semua bola meluncur dan bertabrakan bersamaan.
+  - Sebelum pukulan pertama di tiap lubang, semua pemain diam-diam memilih tempat bola di area mulai. Tempatnya baru terlihat saat semua pilihan dibuka. Toko kartu bisa diisi ulang dengan koin (1, lalu 2, lalu 3 koin).
   - 11 dunia dengan 3 lubang, mekanik, musik, dan kejadian besar masing-masing. Satu permainan memakai 2 dunia (6 lubang), atau 1 dunia untuk main cepat.
   - 13 kartu untuk mengacaukan ronde, misalnya Tukar, Bom, Rantai, dan Kentut. Kartu dibeli di toko dengan koin.
   - Reaksi cepat tanpa mengetik: emoji, kalimat pendek, dan lempar sandal ke bola lawan. Bot juga ikut bereaksi. Daftarnya ada di `emotes.js`.
@@ -40,7 +41,8 @@ Portal mini-game santai bertema kartun pastel untuk dimainkan bersama teman di s
     - **Santai** (*chicken hand*): semua susunan lengkap menang (4 set + 1 pasang, atau 7 pasang), tanpa syarat minimal. Pemenang ronde dapat 1 poin. Match berjalan terus sampai host mengakhirinya.
     - **Kompetitif** (Peraturan Poin 108 PB ORAMA, Versi Kejuaraan 2026): ada joker, 35 kombinasi poin, skor × 8 untuk Zi-Mo atau × 6 dan × 1 untuk Hu, poin langsung untuk Kong, dan 8 ronde per match. Tingkat Pemula tanpa minimum, tingkat Lanjutan minimal 5 poin. Isi aturannya ada di `orama.js`, disusun dari [majiang.id](https://majiang.id/aturan/olahraga-orama/) dan [tilerank.id](https://tilerank.id/aturan/orama-108-tanpa-minimum). Game ini tidak berafiliasi dengan PB ORAMA.
   - Teman bisa menyusul di tengah match, dan kursi orang yang keluar dijaga bot.
-  - Bantuan pemula: tutorial 4 adegan, angka di pojok ubin, ubin urut otomatis, kabar "Tinggal 1 ubin!", dan saran ubin untuk dibuang. Semua bisa dimatikan.
+  - **Aturan meja** di lobby online, diatur host: waktu giliran dan waktu ambil buangan (bisa tanpa batas), panjang match mode Santai, serta boleh tidaknya saran ubin, kabar "Tinggal 1 ubin!", dan reaksi. Daftarnya ada di `RULES` (`room.js`).
+  - Bantuan pemula: tutorial 4 adegan, angka di pojok ubin, tombol untuk mengurutkan ubin, kabar "Tinggal 1 ubin!", dan saran ubin untuk dibuang. Semua bisa dimatikan.
   - 7 bot pemain bola yang sama seperti di Golf Rusuh, masing-masing dengan gaya main sendiri (`bots.js`). Reaksi cepat ada di `emotes.js`.
   - File: `engine.js` (aturan dasar), `orama.js` (poin mode kompetitif), `bots.js`, `room.js` (satu logika room untuk Worker dan solo), `solo-worker.js`, `tiles/` (gambar jadi untuk 42 ubin, dengan dan tanpa angka pojok), `faces.js` (letak tiap ubin di gambar itu), `scene.js` (pos ronda dan ayam), `tiles.js` (ubin 3D), `view.js` (meja 3D), `audio.js`, `game.js`, `tutorial.js`. Three.js dipakai dari `games/golf/vendor/`. Tampilannya memakai toolkit render Golf Rusuh (`games/golf/render/`). Bahan kayu, bambu, dan kain, lampu, cangkir, dan pisang berasal dari Poly Haven (CC0). Daftar sumbernya ada di `ASSETS.md`.
   - Server menentukan semuanya. Client hanya menerima jumlah ubin lawan, bukan isinya (`viewFor` di `room.js`).

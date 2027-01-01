@@ -6,11 +6,16 @@ import { reactText } from './emotes.js';
 import { GAMES, MIN, TIMES, jokersOf, oramaScore } from './orama.js';
 
 export const SEATS = 4;
-// deal: shuffle, wall, and deal. flower: one replaced flower. hold: every discard waits this long. show: the win show. next: after it.
+// deal: shuffle, wall, and deal. flower: one replaced flower. hold: every discard waits this long, so everybody can read it. take: time to see who took a tile. show: the win show. next: after it.
 // joker: open the marker tile. more: extra time that a player can take 2 times in a game (competitive mode).
-export const TIME = { deal: 3000, joker: 1300, more: 15000, flower: 700, turn: 12000, claim: 5000, hold: 900, grace: 400, show: 6500, next: 15000, over: 25000, away: 600000 };
+export const TIME = { deal: 3000, joker: 1300, more: 15000, flower: 700, take: 700, turn: 12000, claim: 5000, hold: 1300, grace: 400, show: 6500, next: 15000, over: 25000, away: 600000 };
 // Seconds for a turn and for an answer. The competitive times are from the rules, only the answer of beginners is longer (3 s in the rules).
-const LIMITS = { santai: [TIME.turn, TIME.claim], pemula: [8000, 5000], lanjutan: [5000, 3000] };
+export const LIMITS = { santai: [TIME.turn, TIME.claim], pemula: [8000, 5000], lanjutan: [5000, 3000] };
+// What the host can set in the lobby, and the possible values. The first one is the standard.
+// turn, claim: seconds for a turn and for an answer. null: the standard time of the mode. 0: no limit. rounds: length of a relaxed match, 0: until the host ends it.
+// tip, wait, react: may the players use the discard tip, the hint for the last missing tile, and the reactions? The page hides the two hints.
+export const RULES = { turn: [null, 5, 8, 12, 20, 30, 60, 0], claim: [null, 3, 5, 8, 12, 20, 0], rounds: [0, 4, 8, 16], tip: [true, false], wait: [true, false], react: [true, false] };
+const STANDARD = Object.fromEntries(Object.entries(RULES).map(([k, v]) => [k, v[0]]));
 const LOG = 24; // number of public events that a view has
 
 /** seed: only tests give one. A real room uses crypto for the wall, so nobody can calculate it from some tiles. */
@@ -21,6 +26,7 @@ export function createMahjongRoom(code, seed = null) {
     status: 'lobby', // lobby | playing | over
     phase: null, // deal | turn | claim | result (when status is playing)
     hostId: null, players: [], waiting: [], match: 0, round: 0, first: 0, turn: 0, step: 0,
+    rules: {}, // only the changes of the host, see RULES
     wall: [], back: 0, mark: null, jokers: [], drawn: null, claim: null, last: null, result: null, log: [], events: 0, ends: 0, again: 0, slept: 0
   };
 }
@@ -35,7 +41,11 @@ const fail = (error) => ({ ok: false, error });
 const num = (v) => (typeof v === 'number' ? v : NaN); // client data can be of any type
 const right = (s, n = 1) => (s + n) % SEATS;
 const orama = (room) => room.mode === 'orama';
-const limits = (room) => LIMITS[orama(room) ? room.level : 'santai'];
+const rulesOf = (room) => ({ ...STANDARD, ...room.rules });
+const limits = (room) => { const { turn, claim } = rulesOf(room); return LIMITS[orama(room) ? room.level : 'santai'].map((ms, i) => { const sec = i ? claim : turn; return sec === null ? ms : sec * 1000; }); };
+// The time when a person must be done. 0: no limit. i: 0 for a turn, 1 for an answer.
+const endOf = (room, i, now, extra = 0) => { const ms = room.solo ? 0 : limits(room)[i]; return ms && now + ms + extra; };
+const gamesOf = (room) => (orama(room) ? GAMES : rulesOf(room).rounds); // 0: no fixed length
 const bloom = (room, t) => isFlower(t) && !room.jokers.includes(t); // a flower that is a joker stays in the hand
 const cleanName = (raw) => String(raw || '').trim().slice(0, 14) || 'Pemain';
 
@@ -119,7 +129,8 @@ export function leaveMahjong(room, id, now, gone = false) {
 function back(room, p, now) {
   p.gone = false;
   const s = room.players.indexOf(p);
-  if (room.phase === 'turn' && room.turn === s && room.again !== room.step) { room.again = room.step; room.ends = room.solo ? 0 : Math.max(room.ends, now + limits(room)[0]); }
+  const ends = endOf(room, 0, now);
+  if (room.phase === 'turn' && room.turn === s && (!ends || room.again !== room.step)) { room.again = room.step; room.ends = ends && Math.max(room.ends, ends); }
 }
 
 // A person is away: a bot plays the seat at once.
@@ -151,6 +162,12 @@ export function actMahjong(room, id, data, now) {
       if (!host) return fail('Hanya host yang bisa ganti mode.');
       if (room.status === 'playing') return fail('Akhiri match dulu.');
       if (!setMode(room, data.mode, data.level)) return fail('Mode tidak dikenal.');
+      return done();
+    case 'set_rule':
+      if (!host) return fail('Hanya host yang bisa ganti aturan meja.');
+      if (room.status === 'playing') return fail('Akhiri match dulu.');
+      if (typeof data.key !== 'string' || !Object.hasOwn(RULES, data.key) || !RULES[data.key].includes(data.value)) return fail('Aturan tidak dikenal.');
+      room.rules = { ...room.rules, [data.key]: data.value };
       return done();
     case 'more_time': // competitive mode, in the own turn
       if (room.phase !== 'turn' || room.turn !== s || !p.extra || !room.ends || num(data.step) !== room.step) return { ok: true, only: true };
@@ -214,7 +231,7 @@ function answer(o, d) {
 /** A quick reaction. It is only forwarded and never changes the game. Returns null when it is not valid or comes too fast. */
 export function reactMahjong(room, id, data, now) {
   const by = room.players.findIndex((q) => q.id === id && human(q)), p = room.players[by], text = reactText(data?.id), to = num(data?.to), aimed = text && data.id[0] === 't';
-  if (!p || !text || (aimed && (!room.players[to] || to === by))) return null;
+  if (!p || !text || !rulesOf(room).react || (aimed && (!room.players[to] || to === by))) return null;
   p.mood = p.mood.filter((t) => now - t < 6000);
   if (p.mood.length >= 4) return null;
   p.mood.push(now);
@@ -306,7 +323,7 @@ const think = (room, s) => { const [a, b] = styleOf(room.players[s].bot && room.
 
 function turn(room, s, now, extra = 0) {
   room.turn = s; room.claim = null;
-  phase(room, 'turn', active(room.players[s]) ? (room.solo ? 0 : now + limits(room)[0] + extra) : now + think(room, s) + extra);
+  phase(room, 'turn', active(room.players[s]) ? endOf(room, 0, now, extra) : now + think(room, s) + extra);
 }
 
 /** Give a new tile to player s and start the turn. The round ends without a winner when the wall is empty. */
@@ -371,8 +388,7 @@ function ask(room, from, t, added, now) {
     if (o.win || o.pong || o.chow.length) asks[s] = o;
   }
   room.claim = { t, from, added, asks, answers: {}, min: now + TIME.hold };
-  phase(room, 'claim', now + limits(room)[1]);
-  if (room.solo && Object.keys(asks).some((s) => active(room.players[s]))) room.ends = 0;
+  phase(room, 'claim', endOf(room, 1, now));
   for (const s of Object.keys(asks)) if (!active(room.players[s])) botAnswers(room, Number(s));
 }
 
@@ -408,7 +424,7 @@ function resolve(room, now) {
   take(p.hand, ...own);
   p.melds.push({ k, t: [...own, t].sort((a, b) => a - b), from, got: t });
   log(room, k, s, { t, from, tiles: [...own, t].sort((a, b) => a - b) });
-  if (k === 'kong') drawTurn(room, s, now, true); else { room.drawn = null; turn(room, s, now); }
+  if (k === 'kong') drawTurn(room, s, now, true); else { room.drawn = null; turn(room, s, now, TIME.take); }
 }
 
 // ---------- End of a round ----------
@@ -453,7 +469,7 @@ export function tick(room, now) {
     else if (room.phase === 'claim' && room.ends && now >= room.ends + TIME.grace) {
       for (const s of Object.keys(room.claim.asks)) if (!room.claim.answers[s]) { room.claim.answers[s] = { k: 'pass' }; timeout(room.players[s]); }
       continue;
-    } else if (room.phase === 'result' && (late || all)) { if (orama(room) && room.round >= GAMES) endMatch(room, now); else deal(room, now); }
+    } else if (room.phase === 'result' && (late || all)) { if (gamesOf(room) && room.round >= gamesOf(room)) endMatch(room, now); else deal(room, now); }
     else break;
     changed = true;
   }
@@ -497,7 +513,7 @@ function seatView(room, you, now) {
   const ends = room.phase === 'claim' && !asked ? 0 : room.ends;
   return {
     code: room.code, game: 'mahjong', solo: room.solo, status: room.status, phase: room.phase, now, ends, match: room.match, round: room.round, first: room.first,
-    mode: room.mode, level: room.level, games: orama(room) ? GAMES : 0, wind: room.round > GAMES / 2 ? 1 : 0, joker: room.mark === null ? null : { mark: room.mark, tiles: room.jokers }, limit: limits(room), turn: room.turn, step: room.step,
+    mode: room.mode, level: room.level, games: gamesOf(room), rules: rulesOf(room), wind: room.round > GAMES / 2 ? 1 : 0, joker: room.mark === null ? null : { mark: room.mark, tiles: room.jokers }, limit: limits(room), turn: room.turn, step: room.step,
     you, host: room.players.findIndex((p) => p.id === room.hostId), waiting: room.waiting.map((w) => w.name),
     wall: { n: room.wall.length, back: room.back }, last: room.last,
     players: room.players.map((p, i) => ({

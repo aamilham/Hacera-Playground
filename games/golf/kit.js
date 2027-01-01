@@ -17,7 +17,7 @@
 //   strikes  { t, x, z, r, power, rd }: scheduled explosions. rd 0: in the event, 1: in the round after the event round, none: every round
 //   liquid   { y, kind, rise: { to, dur, when } }: a ball below the level is in a hazard
 //   bumps    { x, z, r, h }: smooth hills (h > 0) and bowls (h < 0)
-//   coins    [[x, z, y?]]
+//   coins    [[x, z, y?, worth?]]: 10 or more, and one big coin worth 3 ([x, z, null, 3])
 //   event    { round, flag, dur, name, warn, text }
 //   look     [yaw, pitch] of the first aim view, when the way to the hole hides the main attraction
 //   long     extra seconds before a roll ends, for a long slope (3 to 5)

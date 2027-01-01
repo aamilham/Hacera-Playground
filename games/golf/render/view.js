@@ -5,7 +5,7 @@ import * as fx from './fx.js';
 import { Post, makeSky } from './post.js';
 import { CourseView, cardBomb, cardWall, floorMat, ghostMat, icePatch, pullLine } from './course.js';
 import { BallView, COLORS } from './balls.js';
-import { DT, R, SLOW_RATE, compile, decodePath, isOn, navPath, pathAt, pose, previewShot } from '../engine.js';
+import { AREA, DT, R, SLOW_RATE, compile, decodePath, isOn, navPath, pathAt, pose, previewShot } from '../engine.js';
 
 export const QUALITY = {
   high: { dpr: 2, msaa: 4, shadow: 2048, bloomLevels: 6, rays: true, particles: 1 },
@@ -363,6 +363,10 @@ export class View {
   // ---------- Aim ----------
 
   buildAim() {
+    // The spawn area before the first shot
+    this.area = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), fxMat({ fog: false, uniforms: { uC: { value: new THREE.Color('#7dffb0') }, uS: { value: new THREE.Vector2(1, 1) } }, pars: 'uniform vec3 uC; uniform vec2 uS;', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      frag: 'vec2 p = abs(vUv - 0.5) * uS, h = uS * 0.5 - 0.3; vec2 q = max(p - h, 0.0); float d = length(q) - 0.28; float line = smoothstep(0.045, 0.0, abs(d)); vec2 g = abs(fract(vUv * uS / 0.5) - 0.5); float dot_ = smoothstep(0.1, 0.05, length(g)); float pulse = 0.5 + 0.5 * sin(uT * 3.0); col = uC * (1.0 + line * 0.6); alpha = (line + smoothstep(0.0, -0.05, d) * (0.2 + 0.07 * pulse + dot_ * 0.4)) * step(d, 0.05);' }));
+    this.area.renderOrder = 903; this.area.visible = false; this.live.add(this.area);
     this.dots = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), fxMat({ add: false, fog: false, uniforms: { uC: { value: new THREE.Color('#fff') } }, pars: 'uniform vec3 uC;', depthTest: true,
       frag: 'float r = length(vUv - 0.5) * 2.0; alpha = smoothstep(1.0, 0.72, r); col = mix(uC, vec3(0.03, 0.02, 0.06), smoothstep(0.62, 0.72, r)); alpha *= mix(1.0, 0.55, smoothstep(0.62, 0.72, r));' }), 40);
     this.dots.renderOrder = 965; this.dots.frustumCulled = false; this.dots.visible = false;
@@ -413,6 +417,12 @@ export class View {
   }
 
   // The own card while aiming. c: entry of cardPlan(). Walls and ice are part of the state. moving: the player still moves it.
+  /** Show or hide the spawn area. */
+  showArea(on) {
+    this.area.visible = on; if (!on) return;
+    const { spawn: [x, z, a = Math.PI / 2] } = this.hole.C.hole, mid = (AREA.front - AREA.back) / 2, w = AREA.side * 2 + R * 2, d = AREA.front + AREA.back + R * 2;
+    this.area.position.set(x + Math.cos(a) * mid, this.hole.C.top(x, z) + 0.03, z + Math.sin(a) * mid); this.area.rotation.y = -a + Math.PI / 2; this.area.scale.set(w, 1, d); this.area.material.uniforms.uS.value.set(w, d);
+  }
   showCard(c, moving = false) {
     const bomb = this.cardKit[0], r = { bom: 2.8, es: 2.1, tembok: 1.6 }[c?.id];
     bomb.visible = c?.id === 'bom'; this.spot.visible = bomb.visible || Boolean(moving && r);
@@ -448,6 +458,7 @@ export class View {
       const b = this.st.balls[this.me] || this.st.balls[0], p = navPath(this.hole.C.hole, this.st, b.x, b.z, b.y - R), q = p[Math.min(9, p.length - 1)] || this.hole.C.cup;
       this.user = { yaw: Math.atan2(q.z - b.z, q.x - b.x), pitch: 0.5, zoom: this.user.zoom || 1 };
       const { look, spawn } = this.hole.C.hole; if (look && Math.hypot(b.x - spawn[0], b.z - spawn[1]) < 1.5) [this.user.yaw, this.user.pitch] = look;
+      if (o.put) this.user.pitch = 0.95;
       if (o.snap) this.snap = true;
     }
   }
@@ -463,7 +474,8 @@ export class View {
     let stiff = 5;
     const b = this.balls[this.me];
     if (this.mode === 'aim' && b) {
-      const u = this.user, { x, z } = this.st.balls[this.me], ahead = 2.9 * u.zoom * Math.cos(u.pitch);
+      // While the player puts the ball down, the camera looks at the area and stands still.
+      const u = this.user, put = this.modeO.put && this.hole.C.hole.spawn, { x, z } = put ? { x: put[0], z: put[1] } : this.st.balls[this.me], ahead = (put ? 1.2 : 2.9) * u.zoom * Math.cos(u.pitch);
       Object.assign(w, { x: x + Math.cos(u.yaw) * ahead, y: this.st.balls[this.me].y + 0.3, z: z + Math.sin(u.yaw) * ahead, yaw: u.yaw, pitch: u.pitch, dist: (tall ? 10.4 : 8) * u.zoom });
       stiff = this.modeT < 0.9 ? 3.5 : 12;
     } else if (this.high) {
