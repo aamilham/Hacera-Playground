@@ -111,13 +111,11 @@ class Layout {
     const at = k < nx ? [(nx / 2 - k - 0.5) * w, this.zw, 0] : k < nx + nz ? [-this.xw, (nz / 2 - (k - nx) - 0.5) * w, 1] : k < nx * 2 + nz ? [(k - nx - nz + 0.5 - nx / 2) * w, -this.zw, 0] : [this.xw, (k - 2 * nx - nz + 0.5 - nz / 2) * w, 1];
     return { p: V(at[0], y, at[1]), q: at[2] ? Q(PI / 2, 0, PI / 2) : DOWN, s: ws };
   }
-  discard(rel, i, n) {
-    const [cols, rows] = rel % 2 ? this.side : this.mid, r = Math.min(rows - 1, Math.floor(i / cols)), c = i - r * cols, last = n - (rows - 1) * cols, width = cols * PX;
-    const step = r === rows - 1 && last > cols ? (width - PX) / (last - 1) : PX; // the last row gets tighter when it is full
-    const x = (c * step + PX / 2) - width / 2, y = TD / 2 + (step < PX ? c * 0.02 : 0);
-    if (rel === 0) return { p: V(x, y, this.midZ + (r + 0.5) * PZ), q: UP, s: 1 };
-    if (rel === 2) return { p: V(x, y, -this.midZ - (r + 0.5) * PZ), q: UP, s: 1 };
-    return { p: V((rel === 1 ? 1 : -1) * (this.Xi - width / 2) + x, y, (r + 0.5 - rows / 2) * PZ), q: UP, s: 1 };
+  /** One pile for all discards, in a fixed order: each suit has a line, each kind has a place. k: number of the copy. The copies lie half under each other. */
+  spotOf(line, i) { const { wide, Xi, Zi } = this, w = (2 * Xi - 0.3) / (wide ? 9 : 4), h = (2 * Zi - 1) / (wide ? 4 : 9), [c, r] = wide ? [i, line] : [line, i]; return { x: (c + 0.5) * w - Xi + 0.15, z: (r + 0.5) * h - Zi + 0.5, w }; }
+  discard(t, k) {
+    const { x, z, w } = this.spotOf(Math.floor(t / 9), t % 9), step = Math.min(0.5, (w - PX) / 3);
+    return { p: V(x - w / 2 + 0.52 + k * step, TD / 2 - k * 0.03, z), q: UP, s: 1 };
   }
   /** Places of the sets, the flowers, and the hand of one player. open: the hand lies face up. */
   own(rel, melds, flowers, hand, open) {
@@ -153,11 +151,11 @@ class Layout {
     for (const [size, f] of row) { f(a + (size * k) / 2); a += size * k; }
     return out;
   }
-  /** The marker tile lies on a small brass tray in the middle of the table, so everybody finds it. */
-  mark() { return { p: V(0, 0.1 + (TD * this.markScale) / 2, 0), q: UP, s: this.markScale }; }
+  /** The marker tile lies on a small brass tray in the free corner of the pile, after the dragons. */
+  mark() { const { x, z } = this.spotOf(3, 7.5); return { p: V(x, 0.1 + (TD * this.markScale) / 2, z), q: UP, s: this.markScale }; }
   /** Where the discards of a player are: for the light on the table */
-  seat(rel) { return [V(0, 0, this.midZ + (this.mid[1] * PZ) / 2), V(this.Xi - (this.side[0] * PX) / 2, 0, 0), V(0, 0, -this.midZ - (this.mid[1] * PZ) / 2), V(-this.Xi + (this.side[0] * PX) / 2, 0, 0)][rel]; }
-  area(rel) { return rel % 2 ? [this.side[0] * PX + 0.3, this.side[1] * PZ + 0.3] : [this.mid[0] * PX + 0.3, this.mid[1] * PZ + 0.3]; }
+  seat(rel) { return [V(0, 0, this.Zi), V(this.Xi, 0, 0), V(0, 0, -this.Zi), V(-this.Xi, 0, 0)][rel]; }
+  area(rel) { return rel % 2 ? [1, this.Zi * 2] : [this.Xi * 2, 1]; }
 }
 
 // The wood of the rack: a kawung pattern with a thin gold line, light of the lamp from above, and the soft shadow of the tiles.
@@ -181,7 +179,7 @@ function plainShadow(mesh) {
 
 export class View {
   constructor(canvas, { onEvent = () => {}, onFrame = () => {} } = {}) {
-    Object.assign(this, { canvas, onEvent, onFrame, still: false, sort: true, level: 'high', auto: true, frames: [], queue: [], free: 0, clock: 0, last: 0, key: '', seen: 0, picked: null, tip: null, hold: null, mode: 'home', shake: 0, kick: 0, flash: 0, lean: 0, leanTo: 0, dim: 0, dimTo: 0, rackK: 0, low: 0, later: [], pay: null, expected: null, time: 0, frame: 0, wave: { x: 0, z: 0, t: -9, a: 0, far: 0 }, marks: [{}, {}] });
+    Object.assign(this, { canvas, onEvent, onFrame, still: false, manual: true, taken: 0, asking: 0, level: 'high', auto: true, frames: [], queue: [], free: 0, clock: 0, last: 0, key: '', seen: 0, picked: null, tip: null, hold: null, mode: 'home', shake: 0, kick: 0, flash: 0, lean: 0, leanTo: 0, dim: 0, dimTo: 0, rackK: 0, low: 0, later: [], pay: null, expected: null, time: 0, frame: 0, wave: { x: 0, z: 0, t: -9, a: 0, far: 0 }, marks: [{}, {}] });
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.setClearColor('#05070f'); r.info.autoReset = false;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 700); this.scene.add(this.camera);
@@ -197,7 +195,7 @@ export class View {
     this.rack = new THREE.Group(); this.front.add(this.rack); this.span = [0, 0, 0, 0];
     this.tray = new THREE.Group(); this.scene.add(this.tray); { const b = new Batch(), w = TW + 0.3, h = TH + 0.3; b.add(box(w, 0.08, h, 0.03), this.brass, [0, 0, 0], 0, 1, '#2c180a'); for (const k of [-1, 1]) { b.add(box(w + 0.1, 0.17, 0.1, 0.035), this.brass, [0, 0, (k * h) / 2]); b.add(box(0.1, 0.17, h + 0.1, 0.035), this.brass, [(k * w) / 2, 0, 0]); } b.build(this.tray); }
     // The light on the side of the player whose turn it is
-    this.spot = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } }, vertexShader: 'varying vec2 u; void main() { u = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 u; uniform float uK; void main() { vec2 a = abs(u); float e = max(a.x, a.y); float line = smoothstep(0.90, 0.95, e) * smoothstep(1.0, 0.98, e); gl_FragColor = vec4(vec3(1.0, 0.50, 0.11) * (line * 0.75 + 0.030 * smoothstep(1.0, 0.2, e)) * uK, 1.0); }' }));
+    this.spot = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } }, vertexShader: 'varying vec2 u; void main() { u = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 u; uniform float uK; void main() { vec2 a = 1.0 - u * u; gl_FragColor = vec4(vec3(1.0, 0.50, 0.11) * (a.x * a.y * 0.9) * uK, 1.0); }' }));
     this.spot.rotation.x = -PI / 2; this.spot.position.y = 0.03; this.scene.add(this.spot);
     this.blank(); this.resize();
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.size = ''; this.resize(); });
@@ -241,7 +239,7 @@ export class View {
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); { const q = QUALITY[this.level], k = Math.min(dpr, q.scene); this.post.resize(w * k, h * k, q); }
     this.grid();
     const wide = w > h, shape = wide ? 'wide' : (this.rows.bottom - this.rows.sky) / w > 1.15 ? 'tall' : 'short';
-    if (this.L?.shape !== shape) { this.L = new Layout(shape); this.hut.fit(this.L.X, this.L.Z0, this.L.Z1, wide); this.tray.scale.setScalar(this.L.markScale); }
+    if (this.L?.shape !== shape) { this.L = new Layout(shape); this.hut.fit(this.L.X, this.L.Z0, this.L.Z1, wide); this.tray.scale.setScalar(this.L.markScale); const { x, z } = this.L.mark().p; this.tray.children.forEach((c) => c.updateMatrix()); this.tray.position.x = x; this.tray.position.z = z; this.tray.updateMatrixWorld(true); }
     this.fit(); this.buildRack(); this.place(0);
   }
 
@@ -340,9 +338,9 @@ export class View {
   place(sec = 0.28, skip = NONE) {
     const { M, L } = this; if (!L || !this.all.length) return;
     const go = (s, pose, o) => { if (s && pose && !skip.has(s) && s !== this.focus?.s) this.move(s, pose, sec, o); }, open = M.open && !(M.show && !M.show.all);
-    M.wall.forEach((s) => go(s, L.wall(s.at))); if (M.mark) go(M.mark, L.mark());
+    M.wall.forEach((s) => go(s, L.wall(s.at))); this.pile(go); if (M.mark) go(M.mark, L.mark());
     for (let r = 0; r < 4; r++) {
-      const n = M.discards[r].length, shown = M.show?.rel === r; M.discards[r].forEach((s, i) => go(s, L.discard(r, i, n)));
+      const shown = M.show?.rel === r;
       const own = L.own(r, M.melds[r], M.flowers[r], r ? M.hands[r] : [], open);
       M.flowers[r].forEach((s, i) => go(s, own.flowers[i])); if (shown) continue;
       M.melds[r].forEach((m, k) => m.t.forEach((s, i) => go(s, own.melds[k][i])));
@@ -351,6 +349,9 @@ export class View {
     if (!(M.show && M.show.rel === 0)) this.placeHand(sec, skip);
     if (M.show) this.placeShow(sec);
   }
+
+  // The newest tile lies on top of its copies.
+  pile(go) { const n = {}; for (const s of [this.M.last, ...this.M.discards.flat()]) if (s && (s !== this.M.last || !n.last)) { if (s === this.M.last) n.last = true; n[s.face] = (n[s.face] ?? -1) + 1; go(s, this.L.discard(s.face, n[s.face])); } }
 
   placeHand(sec = 0.2, skip = NONE) {
     const { M } = this, hand = M.hands[0], n = hand.length;
@@ -369,11 +370,15 @@ export class View {
   }
 
   // Order of the own tiles: jokers first, then sorted, with the drawn tile at the end. Without sorting, the order of the player stays.
-  arrange() {
-    const h = this.M.hands[0], d = this.M.drawn, wild = (s) => this.M.jokers.includes(s.face);
-    if (this.sort) h.sort((a, b) => (a === d) - (b === d) || wild(b) - wild(a) || a.face - b.face);
-    else if (d) { h.splice(h.indexOf(d), 1); h.push(d); }
-  }
+  arrange() { const h = this.M.hands[0], d = this.M.drawn; if (d) { h.splice(h.indexOf(d), 1); h.push(d); } }
+  /** The sorted order of the own hand: jokers first, the drawn tile last. */
+  inOrder() { const { drawn: d, jokers, hands } = this.M, wild = (s) => jokers.includes(s.face); return [...hands[0]].sort((a, b) => (a === d) - (b === d) || wild(b) - wild(a) || a.face - b.face); }
+  sortHand() { this.M.hands[0] = this.inOrder(); }
+  get sorted() { const h = this.M.hands[0]; return this.inOrder().every((s, i) => s.face === h[i].face); }
+
+  // The person takes the own tile from the wall with a tap. The room already knows the tile, but the picture waits. Nothing waits when the turn is over.
+  get waiting() { const { v } = this, e = this.queue[0]; return Boolean(this.manual && e && e.k === 'draw' && !e.back && v?.you >= 0 && e.s === v.you && !v.me.auto && v.phase === 'turn' && v.step === e.v.step && this.taken !== e.n); }
+  take() { if (!this.waiting) return false; this.taken = this.queue[0].n; return true; }
 
   // ---------- Following the room ----------
 
@@ -385,7 +390,7 @@ export class View {
     this.base = base;
     const fresh = v.log.filter((e) => e.n > this.seen);
     if (key !== this.key) {
-      this.key = key; this.queue = []; this.expected = this.pay = null; this.seen = v.log.at(-1)?.n || 0;
+      this.blank(); this.key = key; this.queue = []; this.expected = this.pay = null; this.seen = v.log.at(-1)?.n || 0;
       const flowers = v.log.filter((e) => e.k === 'flower').length; // show the deal only when it has just started
       if (v.phase === 'deal' && v.log[0]?.k === 'deal' && v.ends - v.now > 1900 + flowers * 700 + (v.joker ? 1300 : 0)) { this.go('play', 1.4); return this.deal(v, v.log.slice(1)); }
       this.go('play', 0); return this.rebuild(v); // the page is new, or the person joined in the middle of a round
@@ -405,7 +410,7 @@ export class View {
 
   /** Show the state of the room without an animation. */
   rebuild(v = this.v) {
-    if (this.focus) { this.focus = null; this.onEvent('landed'); } this.queue = []; this.free = 0; this.expected = null; this.picked = this.hold = null; this.blank();
+    if (this.focus) { this.focus = null; this.onEvent('landed'); } this.queue = []; this.free = 0; this.expected = null; this.picked = this.hold = null; const old = this.M.hands[0].map((s) => s.face); this.blank();
     const M = this.M, list = (tiles) => tiles.map((t) => this.sprite(t ?? -1)); M.jokers = v.joker?.tiles || [];
     if (!v.result) {
       const wall = [...Array(144).keys()].filter((at) => !v.joker || at !== MARK).map((at) => ({ at })); wall.splice(0, wall.length - v.wall.n - v.wall.back); for (let i = 0; i < v.wall.back; i++) this.pullWall(wall, true);
@@ -417,7 +422,9 @@ export class View {
       M.hands[r] = i === v.you ? list(v.me.hand) : list(v.result ? v.result.hands[i] : Array(p.hand).fill(-1));
     });
     M.open = Boolean(v.result); M.last = v.last ? M.discards[this.rel(v.last.s)].at(-1) : null; if (v.phase === 'turn') M.turn = this.rel(v.turn);
-    this.mark(v); this.arrange(); this.place(0); this.onEvent('shown', { v });
+    this.mark(v); this.sortHand(); // keep the order of the person, new tiles go to the end
+    if (old.length) { const at = new Map(M.hands[0].map((s) => { const i = old.indexOf(s.face); if (i >= 0) old[i] = null; return [s, i < 0 ? 99 : i]; })); M.hands[0].sort((a, b) => at.get(a) - at.get(b)); this.arrange(); }
+    this.place(0); this.onEvent('shown', { v });
   }
   mark(v) { const t = v.me?.drawn; this.M.drawn = t === null || t === undefined ? null : this.M.hands[0].findLast((s) => s.face === t) || null; }
 
@@ -459,7 +466,7 @@ export class View {
     for (let round = 0; round < 4; round++) for (let i = 0; i < 4; i++) { const r = (this.rel(this.v.first) + i) % 4; for (let n = 0; n < (round < 3 ? 4 : hands[r] - 12); n++) order.push([r, round * 4 + i]); }
     const delay = new Map(); for (const [r, d] of order) { const s = M.wall.shift(); M.hands[r].push(s); delay.set(s, d * 0.045); }
     if (this.v.you >= 0) M.hands[0].forEach((s, i) => { s.face = mine[i] ?? -1; });
-    this.arrange(); this.shade(M.hands[0].length);
+    this.sortHand(); this.shade(M.hands[0].length);
     if (!sec) return this.place(0);
     const own = [1, 2, 3].map((r) => this.L.own(r, [], [], M.hands[r], false).hand);
     for (let r = 1; r < 4; r++) M.hands[r].forEach((s, i) => this.move(s, own[r - 1][i], sec, { arc: 3, delay: delay.get(s) }));
@@ -484,7 +491,7 @@ export class View {
     const { M } = this, r = this.rel(e.s ?? 0), hand = M.hands[r], mine = r === 0 && this.v.you >= 0;
     const find = (t) => { const i = mine || M.open ? hand.findLastIndex((s) => s.face === t) : Math.floor(Math.random() * hand.length); const s = hand.splice(i < 0 ? hand.length - 1 : i, 1)[0] || this.sprite(); s.face = t ?? -1; return s; };
     if (e.k === 'draw') {
-      const s = this.pullWall(M.wall, e.back); s.face = e.t ?? -1; hand.push(s); M.turn = r; if (mine) { M.drawn = s; this.arrange(); } else M.drawn = null;
+      const s = this.pullWall(M.wall, e.back); s.face = e.t ?? -1; hand.push(s); M.turn = r; if (mine) { M.drawn = s; if (e.v.phase === 'deal') this.sortHand(); else this.arrange(); } else M.drawn = null;
       this.onEvent('draw', { ...e, rel: r }); this.place(0.24); s.to && (s.to.arc = mine ? 0 : 2.4); if (mine) s.hot = this.clock + 0.6;
       return 0.25;
     }
@@ -543,7 +550,7 @@ export class View {
 
   throwTile(r, s, e) {
     const { M } = this; M.discards[r].push(s); M.last = s; if (r === 0) { M.drawn = null; this.picked = null; this.arrange(); }
-    const n = M.discards[r].length, to = this.L.discard(r, n - 1, n); s.hot = 0;
+    const to = this.L.discard(s.face, 0); s.hot = 0;
     if (r) { // the tile of another player first stops in the center, so there is one place to look at
       const c = this.stagePlace(); this.focus = { s, t: this.clock + 1.2 }; this.move(s, this.held(c.x, c.y, c.w, HELD, 11), 0.28, { ease: out }); this.place(0.24);
     } else { this.move(s, to, 0.24, { arc: 1.2, ease: slam }); this.place(0.24, new Set([s])); this.after(0.23, () => this.hit(to.p.setY(0.05), 0, ['#ffe2b0'])); }
@@ -577,7 +584,7 @@ export class View {
     if (!this.still) this.fx.add(at, RAYS, ['#ffb52e'], { size: 7, life: 1.7, bright: 0.75, turn: 0.35, delay: 0.3 });
     this.after(this.still ? 0.15 : 0.55, () => { s.hot = this.clock + 1.1; this.hit(at, 0.62, GOLD); });
     this.after(0.72, () => {
-      M.jokers = e.tiles; this.arrange(); this.place(0.3);
+      M.jokers = e.tiles; this.sortHand(); this.place(0.3);
       if (this.v.you >= 0) for (const s of M.hands[0]) if (M.jokers.includes(s.face)) this.after(0.26, () => { s.hot = this.clock + 1.2; this.glint(s, 16); });
     });
   }
@@ -672,7 +679,8 @@ export class View {
     if (this.lost) return;
     this.clock += dt;
     for (let i = 0; i < this.later.length; i++) if (this.clock >= this.later[i].t) this.later.splice(i--, 1)[0].f();
-    if (this.queue.length && this.clock >= this.free) {
+    if (this.waiting && this.clock >= this.free) { const { n } = this.queue[0]; if (this.asking !== n) { this.asking = n; if (this.focus) this.land(); this.M.turn = 0; this.onEvent('wait'); } }
+    else if (this.queue.length && this.clock >= this.free) {
       const e = this.queue.shift(), hurry = this.queue.length > 4 && !(this.dealing > this.clock) ? 0.5 : 1; this.free = this.clock + this.play_(e) * hurry;
       if (!this.queue.length) this.settle = this.free;
     } else if (this.settle && this.clock >= this.settle && !this.queue.length) { this.settle = 0; this.check(); this.onEvent('shown', { v: this.v }); }
@@ -752,6 +760,7 @@ export class View {
         if (u >= 1) s.to = null;
       }
       if (waves && !s.cam) { const d = Math.hypot(s.p.x - wave.x, s.p.z - wave.z), t = (clock - wave.t - d / 26) / 0.2; if (t > 0 && t < 1 && d < wave.far) y += wave.a * Math.sin(t * PI) * (1 - d / wave.far); }
+      if (s === front && this.asking === this.queue[0]?.n && this.waiting) { s.hot = clock + 0.5; if (!still) { y += 0.35 * Math.abs(Math.sin(clock * 4)); moving = true; } }
       const shown = s === this.focus?.s, hot = (shown ? this.asked() : s === M.last) || (s === star && s.up > 0), end = ends && (s === front || s === back), flare = s.hot > clock ? Math.min(1, (s.hot - clock) * 2) : 0;
       s.edge = Math.max(flare, hot ? pulse : end ? 0.85 : s === this.tip ? 0.9 : 0); s.hue = hot || flare || s === front ? 0 : s === back ? 1 : 2; s.light = (hot ? 0.16 * pulse : s === this.picked ? 0.06 : 0) + flare * 0.34; s.joker = s.face >= 0 && M.jokers.includes(s.face) && (s.cam ? 0.5 - s.q.x ** 2 - s.q.y ** 2 : s.q.y * s.q.z - s.q.w * s.q.x) > 0.05; // only while the face looks to the player or up: a hidden joker stays a secret
       V1.copy(s.p); V1.y += y; M1.compose(V1, s.q, S1.setScalar(s.s * size));

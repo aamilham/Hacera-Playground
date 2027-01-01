@@ -14,7 +14,7 @@ const BASE = [
   ['Susun 4 set dan 1 pasang', 'Set itu 3 ubin kembar, atau 3 angka urut dari jenis yang sama. Ada juga jalan lain: 7 pasang.', () =>
     line([2, 3, 4], 8, 14, 10.5, 'in', 0.2) + label('Urut', 18.5, 33, 0.6) + line([14, 14, 14], 60, 14, 10.5, 'in', 0.9) + label('Kembar', 70.5, 33, 1.3)
     + line([22, 23, 24], 8, 50, 10.5, 'in', 1.6) + label('Urut', 18.5, 69, 2) + line([31, 31, 31], 60, 50, 10.5, 'in', 2.3) + label('Kembar', 70.5, 69, 2.7) + line([18, 18], 40, 78, 10.5, 'in glow', 3) + label('Pasang', 45.2, 97, 3.4, 'gold')],
-  ['Ambil 1, buang 1', 'Setiap giliran kamu dapat 1 ubin, lalu buang 1. Dapat bunga? Otomatis dipajang di samping, dan kamu dapat ubin ganti.', () =>
+  ['Ambil 1, buang 1', 'Di giliranmu, ketuk tembok buat ambil 1 ubin, lalu buang 1. Dapat bunga? Otomatis dipajang di samping, dan kamu dapat ubin ganti.', () =>
     line([0, 1, 2, 10, 11, 12, 27], 12, 62, 11, 'in', 0, 0.03) + at(tileHtml(null), 90, 8, 'wall') + at(tileHtml(null), 82, 8, 'wall') + at(tileHtml(null), 74, 8, 'wall') + label('Tembok', 83, 27)
     + at(tileHtml(35), 89, 62, 'bloom') + label('🌸 Bunga ke samping', 47, 36, 2.1, 'pink') + at(tileHtml(13), 89, 62, 'refill') + at(tileHtml(27), 78, 62, 'toss') + label('Ketuk 2 kali, atau geser ke atas', 50, 92, 4.4)],
   ['Rebut ubin buangan', '<b>Pong</b>: 3 kembar, dari siapa saja. <b>Kong</b>: 4 kembar, dapat ubin ganti. <b>Chow</b> atau <b>Chi</b>: urutan, cuma dari pemain di kirimu.', () =>

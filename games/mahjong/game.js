@@ -119,7 +119,8 @@ function onView(k, e = {}) {
   if (['shuffle', 'build', 'deal'].includes(k)) return sound.sfx(k);
   if (k === 'flip') return sound.sfx('flip', e.i);
   if (k === 'landed') return call('');
-  if (k === 'draw') { sound.sfx('draw', 0, PAN[e.rel]); if (e.rel === 0 && room.you >= 0 && !room.me.auto) { call('<b>Giliranmu!</b>', 'turn'); callTimer = setTimeout(() => call(''), 900); } return; }
+  if (k === 'wait') { call('<b>Giliranmu!</b><span>Ketuk tembok buat ambil ubin</span>', 'turn'); return draw(); }
+  if (k === 'draw') { sound.sfx('draw', 0, PAN[e.rel]); if (e.rel === 0) call(''); if (e.rel === 0 && room.you >= 0 && !room.me.auto && !on('take')) { call('<b>Giliranmu!</b>', 'turn'); callTimer = setTimeout(() => call(''), 900); } return; }
   if (k === 'discard') { if (e.rel) call(`${esc(who(s))} buang<b>${nameOf(e.t)}</b>`); else call(''); setTimeout(() => sound.sfx('discard', 0, PAN[e.rel]), 190); if (e.rel === 0) buzz(18); return; }
   if (k === 'flower') { sound.sfx('flower'); stick(s, nameOf(e.t), 'say pink', 1100); botSays(s, 'flower', undefined, e.n); return; }
   if (['chow', 'pong', 'kong'].includes(k)) {
@@ -369,25 +370,28 @@ $('hand').addEventListener('pointermove', (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.on && Math.hypot(dx, dy) < 9) return;
   drag.on = true; const list = view.M.hands[0]; if (!list.includes(drag.s)) { drag = null; view.hold = null; return; }
-  if (!on('sort') && Math.abs(dy) < view.rows.th * 0.7) { // move the tile to another place in the hand
+  { // over the hand, the tile moves to another place. Above the hand, it is thrown.
     const n = list.length, k = list.findIndex((_, i) => { const q = view.slot(i, n, Boolean(view.M.drawn)); return e.clientX >= q.x - 2 && e.clientX < q.x + q.w + 2 && e.clientY >= q.y - 4 && e.clientY < q.y + q.h + 4; }), from = list.indexOf(drag.s);
     if (k >= 0 && k !== from) { list.splice(from, 1); list.splice(k, 0, drag.s); if (drag.s === view.M.drawn || list.at(-1) !== view.M.drawn) view.M.drawn = null; const a = view.slot(from, n, false), b = view.slot(k, n, false); drag.x += b.x - a.x; drag.y += b.y - a.y; }
   }
-  view.hold = { s: drag.s, dx: e.clientX - drag.x, dy: Math.min(on('sort') ? 14 : 60, e.clientY - drag.y) }; view.placeHand(0.12);
+  view.hold = { s: drag.s, dx: e.clientX - drag.x, dy: Math.min(90, e.clientY - drag.y) }; view.placeHand(0.12);
 });
 const drop = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
-  const { s, on: moved, y } = drag; drag = null; view.hold = null; if (!view.M.hands[0].includes(s)) return;
-  if (moved) { if (e.type === 'pointerup' && y - e.clientY > view.rows.th * 0.75) { if (throwIt(s)) return; if (playing() && room.turn !== room.you) toast('Belum giliranmu', 1200); } view.placeHand(0.16); return slots(); }
+  const { s, on: moved } = drag; drag = null; view.hold = null; if (!view.M.hands[0].includes(s)) return;
+  if (moved) { if (e.type === 'pointerup' && e.clientY < view.rows.top - 4) { if (throwIt(s)) return; if (playing() && room.turn !== room.you) toast('Belum giliranmu', 1200); } view.placeHand(0.16); return slots(); }
   if (e.type === 'pointerup') tap(s);
 };
 $('hand').addEventListener('pointerup', drop); $('hand').addEventListener('pointercancel', drop);
 $('hand').addEventListener('click', (e) => { if (e.detail === 0) { const s = tileAt(e); if (s) tap(s); } }); // keyboard and screen readers
+const takeTile = () => { if (!view.take()) return false; buzz(12); call(''); return true; };
+document.addEventListener('keydown', (e) => { if (e.key === ' ' && takeTile()) e.preventDefault(); });
+$('sortBtn').onclick = () => { sound.sfx('tap'); view.sortHand(); view.placeHand(0.25); slots(); };
 function tap(s) { if (s === view.picked) { if (!throwIt(s)) pick(null); } else pick(s); }
 
 function skipDeal() { if (room?.phase !== 'deal') return false; client.send('next', { step: room.step }); view.skip(); show('skipBtn', false); return true; }
 $('skipBtn').onclick = () => { sound.sfx('tap'); skipDeal(); };
-$('view').addEventListener('pointerdown', () => { tray(false); if (!playing()) return; if (room.phase === 'result' && resultAt !== Infinity && resultAt - performance.now() < 4700) { resultAt = 1; return; } if (!skipDeal() && view.picked) pick(null); });
+$('view').addEventListener('pointerdown', () => { tray(false); if (!playing()) return; if (room.phase === 'result' && resultAt !== Infinity && resultAt - performance.now() < 4700) { resultAt = 1; return; } if (!skipDeal() && !takeTile() && view.picked) pick(null); });
 
 // ---------- Every frame: time and labels ----------
 
@@ -400,9 +404,10 @@ function frame() {
   const sec = Math.ceil(ms / 1000), timed = mine && r.ends > 0 && r.you >= 0 && !r.me.auto;
   $('acts').style.setProperty('--k', r.phase === 'claim' && r.ends ? k.toFixed(3) : 0);
   $('mine').style.setProperty('--k', timed && r.phase === 'turn' ? k.toFixed(3) : 0); $('mine').classList.toggle('low', timed && sec <= 4);
-  const note = r.you < 0 || r.me.auto ? '' : myTurn() && canThrow() ? `Giliranmu${timed ? ` <b>${Math.min(bar, Math.max(0, sec))}</b>` : ''}` : r.phase === 'claim' && r.me.can && sent !== r.step ? `Ambil?${r.ends ? ` <b>${Math.min(bar, Math.max(0, sec))}</b>` : ''}` : '';
+  const note = r.you < 0 || r.me.auto ? '' : myTurn() && (canThrow() || view.waiting) ? `Giliranmu${timed ? ` <b>${Math.min(bar, Math.max(0, sec))}</b>` : ''}` : r.phase === 'claim' && r.me.can && sent !== r.step ? `Ambil?${r.ends ? ` <b>${Math.min(bar, Math.max(0, sec))}</b>` : ''}` : '';
   if ($('turnNote').dataset.k !== note) { $('turnNote').innerHTML = note; $('turnNote').dataset.k = note; }
   if (sec !== lastTick) { if (timed && sec <= 4 && sec > 0) sound.sfx('tick'); if (person && sec === 4 && r.turn !== r.you) { const bots = r.players.map((_, i) => i).filter((i) => r.players[i].bot); if (bots.length) botSays(bots[r.step % bots.length], 'wait', undefined, r.step); } lastTick = sec; }
+  if (view.waiting !== $('endFront').classList.contains('go')) $('endFront').textContent = $('endFront').classList.toggle('go') ? 'Ambil' : 'Depan'; show('sortBtn', !view.sorted && !view.queue.length && r.phase !== 'result' && r.you >= 0);
   $('call').classList.toggle('take', view.asked());
   // The two ends of the wall
   const ends = r.phase !== 'result' && view.ends(); for (const [i, id] of ['endFront', 'endBack'].entries()) { const e = $(id), q = ends && ends[i], half = 28; e.style.opacity = q && !(cover.width && q.y > cover.y - 6 && q.x > cover.x - half && q.x < cover.right + half) ? 1 : 0; if (q) e.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, q.x)).toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -100%)`; }
@@ -561,7 +566,7 @@ for (const id of ['lobbyBack', 'overLeave', 'leaveBtn']) $(id).onclick = leave;
 
 const EFFECT = {
   sound: () => sound.mute(!sound.muted()), music: () => sound.setMusic(on('music')), still: () => { view.still = on('still'); document.body.classList.toggle('still', on('still')); },
-  corner: () => view.corner(on('corner')).catch(() => toast('Gambar ubin gagal dimuat.')), sort: () => { view.sort = on('sort'); view.arrange(); view.placeHand(0.2); }, tip: draw, wait: draw, react: () => { if (!on('react')) hush(); }, tutorial: () => store.set('joker', on('tutorial') ? '1' : '0')
+  corner: () => view.corner(on('corner')).catch(() => toast('Gambar ubin gagal dimuat.')), take: () => { view.manual = on('take'); }, tip: draw, wait: draw, react: () => { if (!on('react')) hush(); }, tutorial: () => store.set('joker', on('tutorial') ? '1' : '0')
 };
 const value = (k) => (k === 'sound' ? !sound.muted() : on(k));
 const labels = () => { for (const b of document.querySelectorAll('[data-set]')) { const k = b.dataset.set, no = ['tip', 'wait', 'react'].includes(k) && !allowed(k), v = !no && value(k); b.disabled = no; b.setAttribute('aria-checked', v); b.querySelector('b').textContent = no ? 'Dilarang host' : v ? 'Nyala' : 'Mati'; } };
@@ -590,7 +595,7 @@ $('nameInput').value = getSavedNickname(); modes($('homeMode'), wish());
 let problem = 'HP atau browser ini belum bisa menampilkan gambar 3D (WebGL).';
 try {
   view = new View($('view'), { onEvent: onView, onFrame: frame });
-  EFFECT.still(); view.sort = on('sort'); sound.setMusic(on('music'));
+  EFFECT.still(); view.manual = on('take'); sound.setMusic(on('music'));
   const q = store.get('quality') || 'auto'; if (q === 'auto') view.probe(); else view.setQuality(q);
   problem = 'Gambar ubin gagal dimuat. Periksa koneksimu, lalu muat ulang halaman ini.'; await view.corner(on('corner'));
   const invite = new URLSearchParams(location.search).get('room'), back = tab.get();
