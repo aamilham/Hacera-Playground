@@ -124,7 +124,7 @@ function onView(k, e = {}) {
   if (k === 'discard') { if (e.rel) call(`${esc(who(s))} buang<b>${nameOf(e.t)}</b>`); else call(''); setTimeout(() => sound.sfx('discard', 0, PAN[e.rel]), 190); if (e.rel === 0) buzz(18); return; }
   if (k === 'flower') { sound.sfx('flower'); stick(s, nameOf(e.t), 'say pink', 1100); botSays(s, 'flower', undefined, e.n); return; }
   if (['chow', 'pong', 'kong'].includes(k)) {
-    call(''); sound.sfx(k, 0, PAN[e.rel]); if (k === 'kong') view.hut.chicken.wake(1.8); banner(`${word(k).toUpperCase()}!`, e.from === undefined ? who(s) : `${who(s)} ambil dari ${who(e.from).replace('Kamu', 'kamu')}`, k, 1300); buzz(30); botSays(s, 'take', undefined, e.n); if (e.from !== undefined) botSays(e.from, 'robbed', s, e.n);
+    call(''); sound.sfx(k, 0, PAN[e.rel]); if (k === 'kong') view.hut.chicken.wake(1.8); banner(`${word(k).toUpperCase()}!`, e.from === undefined ? who(s) : s === room.you && k !== 'kong' ? 'Sekarang buang 1 ubin' : `${who(s)} ambil dari ${who(e.from).replace('Kamu', 'kamu')}`, k, 1300); buzz(30); botSays(s, 'take', undefined, e.n); if (e.from !== undefined) botSays(e.from, 'robbed', s, e.n);
     return;
   }
   if (k === 'joker') { sound.sfx('joker'); draw(); return banner('Joker!', e.tiles.length > 1 ? 'Semua bunga ini jadi joker' : `${nameOf(e.tiles[0])} jadi joker`, e.tiles.length > 1 ? 'joker many' : 'joker', 1050, e.tiles.map((t) => tile(t)).join('')); }
@@ -327,15 +327,20 @@ function help() {
     const key = `${r.match} ${r.round} ${hand} ${r.wall.n} ${r.players.map((p) => p.discards.length + p.melds.length * 50)}`;
     if (key !== tipKey) { tipKey = key; tipped = null; }
     const ready = on('wait') && allowed('wait') && (full ? held !== null && !isJoker(held) : true) ? missing(r, held) : [];
-    if (ready.length) { html = readyHint(r, ready); cls = 'ready';
-    } else if (myTurn() && full && !view.queue.length) {
-      if (win) html = '<b class="one">🎉 Ubinmu lengkap!</b>';
-      else if (low !== undefined) { html = `<span><b class="one">Lengkap, baru ${low} poin</b><br>Minimal ${MIN[r.level]} buat menang</span>`; cls = 'low'; }
+    // The step: there is always a text that says what to do now, or whom the table waits for.
+    const how2 = 'Ketuk 2 kali, atau geser ke atas', step = (title, text = '') => `<span><b class="one">${title}</b>${text && `<br>${text}`}</span>`;
+    if (ready.length) { html = readyHint(r, ready); cls = 'ready'; }
+    else if (myTurn() && view.waiting) { html = step('Ambil 1 ubin', 'Ketuk tembok'); cls = 'do'; }
+    else if (myTurn() && full && !view.queue.length) {
+      cls = 'do';
+      if (win) html = step('🎉 Ubinmu lengkap!', `Tekan ${word('win')}!`);
+      else if (low !== undefined) { html = step(`Lengkap, baru ${low} poin`, `Minimal ${MIN[r.level]} buat menang. Buang 1 ubin`); cls = 'low'; }
       else if (on('tip') && allowed('tip')) {
         tipped ||= advise(r); view.tip = view.M.hands[0].findLast((s) => s.face === tipped.tile) || null;
-        html = `${tile(tipped.tile)}<span><b>Buang ${nameOf(tipped.tile)}</b><br>${store.get('threw') === '1' ? tipped.why : 'Ketuk 2 kali, atau geser ke atas'}</span>`;
-      } else if (store.get('threw') !== '1') html = '<span>Ketuk ubin 2 kali, atau geser<br>ke atas, untuk membuang</span>';
-    }
+        html = `${tile(tipped.tile)}${step('Buang 1 ubin', `Saran: ${nameOf(tipped.tile)}<em>, ${tipped.why}</em>`)}`;
+      } else html = step('Buang 1 ubin', how2);
+    } else if (r.phase === 'claim' && r.me.can && sent !== r.step) { html = step('Mau ambil ubin ini?'); cls = 'do'; }
+    else if (r.phase === 'turn' && r.turn !== r.you) html = `<span>Giliran <b>${esc(r.players[r.turn].name)}</b></span>`;
   }
   if (box.dataset.k !== html) { box.innerHTML = html; box.dataset.k = html; if (cls === 'ready' && hintCls !== 'ready') { sound.sfx('ready'); view.hut.chicken.wake(1.6); } }
   if (cls !== 'ready' || html) hintCls = cls; box.className = cls;

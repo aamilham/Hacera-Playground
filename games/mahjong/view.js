@@ -421,7 +421,7 @@ export class View {
       M.discards[r] = list(p.discards); M.flowers[r] = list(p.flowers); M.melds[r] = p.melds.map((m) => ({ k: m.k, closed: m.closed, t: list(m.t) }));
       M.hands[r] = i === v.you ? list(v.me.hand) : list(v.result ? v.result.hands[i] : Array(p.hand).fill(-1));
     });
-    M.open = Boolean(v.result); M.last = v.last ? M.discards[this.rel(v.last.s)].at(-1) : null; if (v.phase === 'turn') M.turn = this.rel(v.turn);
+    M.open = Boolean(v.result); M.last = v.last && v.phase === 'claim' ? M.discards[this.rel(v.last.s)].at(-1) : null; if (v.phase === 'turn') M.turn = this.rel(v.turn);
     this.mark(v); this.sortHand(); // keep the order of the person, new tiles go to the end
     if (old.length) { const at = new Map(M.hands[0].map((s) => { const i = old.indexOf(s.face); if (i >= 0) old[i] = null; return [s, i < 0 ? 99 : i]; })); M.hands[0].sort((a, b) => at.get(a) - at.get(b)); this.arrange(); }
     this.place(0); this.onEvent('shown', { v });
@@ -491,7 +491,7 @@ export class View {
     const { M } = this, r = this.rel(e.s ?? 0), hand = M.hands[r], mine = r === 0 && this.v.you >= 0;
     const find = (t) => { const i = mine || M.open ? hand.findLastIndex((s) => s.face === t) : Math.floor(Math.random() * hand.length); const s = hand.splice(i < 0 ? hand.length - 1 : i, 1)[0] || this.sprite(); s.face = t ?? -1; return s; };
     if (e.k === 'draw') {
-      const s = this.pullWall(M.wall, e.back); s.face = e.t ?? -1; hand.push(s); M.turn = r; if (mine) { M.drawn = s; if (e.v.phase === 'deal') this.sortHand(); else this.arrange(); } else M.drawn = null;
+      const s = this.pullWall(M.wall, e.back); s.face = e.t ?? -1; hand.push(s); M.turn = r; M.last = null; /* nobody can take the last discard any more */ if (mine) { M.drawn = s; if (e.v.phase === 'deal') this.sortHand(); else this.arrange(); } else M.drawn = null;
       this.onEvent('draw', { ...e, rel: r }); this.place(0.24); s.to && (s.to.arc = mine ? 0 : 2.4); if (mine) s.hot = this.clock + 0.6;
       return 0.25;
     }
@@ -749,8 +749,8 @@ export class View {
   }
 
   draw(dt) {
-    const { M, all, wave, clock, still } = this, w = M.wall, n = w.length, pulse = still ? 0.9 : 0.65 + 0.35 * Math.sin(clock * 5), ends = this.mode === 'play' && !(this.dealing > clock), star = M.show?.star || null, waves = clock - wave.t < 1;
-    const front = n ? w[0] : null, back = n > 1 && w[n - 1].at >> 1 === w[n - 2].at >> 1 ? w[n - 2] : n ? w[n - 1] : null; let moving = waves;
+    const { M, all, wave, clock, still } = this, w = M.wall, n = w.length, pulse = still ? 0.9 : 0.65 + 0.35 * Math.sin(clock * 5), star = M.show?.star || null, waves = clock - wave.t < 1;
+    const front = n ? w[0] : null; let moving = waves;
     this.table.begin(); this.hand.begin();
     for (let i = 0; i < all.length; i++) {
       const s = all[i], o = s.to; let y = 0, size = 1;
@@ -761,8 +761,8 @@ export class View {
       }
       if (waves && !s.cam) { const d = Math.hypot(s.p.x - wave.x, s.p.z - wave.z), t = (clock - wave.t - d / 26) / 0.2; if (t > 0 && t < 1 && d < wave.far) y += wave.a * Math.sin(t * PI) * (1 - d / wave.far); }
       if (s === front && this.asking === this.queue[0]?.n && this.waiting) { s.hot = clock + 0.5; if (!still) { y += 0.35 * Math.abs(Math.sin(clock * 4)); moving = true; } }
-      const shown = s === this.focus?.s, hot = (shown ? this.asked() : s === M.last) || (s === star && s.up > 0), end = ends && (s === front || s === back), flare = s.hot > clock ? Math.min(1, (s.hot - clock) * 2) : 0;
-      s.edge = Math.max(flare, hot ? pulse : end ? 0.85 : s === this.tip ? 0.9 : 0); s.hue = hot || flare || s === front ? 0 : s === back ? 1 : 2; s.light = (hot ? 0.16 * pulse : s === this.picked ? 0.06 : 0) + flare * 0.34; s.joker = s.face >= 0 && M.jokers.includes(s.face) && (s.cam ? 0.5 - s.q.x ** 2 - s.q.y ** 2 : s.q.y * s.q.z - s.q.w * s.q.x) > 0.05; // only while the face looks to the player or up: a hidden joker stays a secret
+      const shown = s === this.focus?.s, hot = (shown ? this.asked() : s === M.last) || (s === star && s.up > 0), flare = s.hot > clock ? Math.min(1, (s.hot - clock) * 2) : 0;
+      s.edge = Math.max(flare, hot ? pulse : s === this.tip ? 0.9 : 0); s.hue = hot || flare ? 0 : 2; s.light = (hot ? 0.16 * pulse : s === this.picked ? 0.06 : 0) + flare * 0.34; s.joker = s.face >= 0 && M.jokers.includes(s.face) && (s.cam ? 0.5 - s.q.x ** 2 - s.q.y ** 2 : s.q.y * s.q.z - s.q.w * s.q.x) > 0.05; // only while the face looks to the player or up: a hidden joker stays a secret
       V1.copy(s.p); V1.y += y; M1.compose(V1, s.q, S1.setScalar(s.s * size));
       (s.cam ? this.hand : this.table).put(M1, s);
     }
